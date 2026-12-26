@@ -239,6 +239,11 @@ gpui = { path = "vendor/gpui" }
 # swipes scroll on the bar, panels and Studio (#130):
 # vendor/gpui_linux/MANDARA-PATCHES.md.
 gpui_linux = { path = "vendor/gpui_linux" }
+# GPUI's Windows platform, vendored unchanged for the port; the port's four
+# window-layer capabilities land there as Mandara patches (vendor/
+# gpui_windows/MANDARA-PATCHES.md). Only Windows builds resolve it, through
+# gpui_platform's target-specific dependency.
+gpui_windows = { path = "vendor/gpui_windows" }
 
 [profile.dev]
 # GPUI is painfully slow unoptimized; keep our code debuggable but deps fast.
