@@ -1,13 +1,15 @@
 //! The Windows port's isolation checks (`cargo xtask platform-audit`).
 //!
-//! The port's rule is that Windows API calls appear only in
-//! `mandara-platform-windows` and that neither platform inherits the
-//! other's code paths implicitly. Two checks enforce the rule and fail
-//! the audit; one reports the migration backlog:
+//! The port's rule is that Windows API *calls* appear only in
+//! `mandara-platform-windows` (plan §2.4) and that neither platform
+//! inherits the other's code paths implicitly. Two checks enforce the
+//! rules and fail the audit; one reports the migration backlog:
 //!
-//! 1. **Windows surface isolation** (fails): no `cfg(windows)` /
-//!    `target_os = "windows"` code and no `windows`-crate dependency
-//!    anywhere under `crates/` except `mandara-platform-windows`.
+//! 1. **Windows API isolation** (fails): no `windows`-crate calls or
+//!    dependencies anywhere under `crates/` except
+//!    `mandara-platform-windows`. A `cfg(windows)` branch by itself is
+//!    not a violation — platform-conditional *behaviour* (paths,
+//!    defaults) is fine anywhere; the rule guards the API surface.
 //! 2. **Explicit platform gates** (fails): the implicit forms the port
 //!    removed must not come back — `cfg(not(target_os = "freebsd"))`
 //!    and `cfg(not(target_os = "linux"))` (with their `any(test, …)` /
@@ -42,8 +44,10 @@ pub struct Audit {
 /// The one crate Windows calls may live in.
 const WINDOWS_CRATE: &str = "mandara-platform-windows";
 
-/// Patterns that mean Windows-only code or dependencies.
-const WINDOWS_MARKERS: &[&str] = &["cfg(windows)", "target_os = \"windows\""];
+/// Patterns that mean Windows API *calls* (the `windows` crate's module
+/// paths, with the common prefixes spelled out so a partial path still
+/// matches).
+const WINDOWS_MARKERS: &[&str] = &["windows::Win32", "windows::core", "windows_core", "Win32::Foundation", "Win32::System", "Win32::UI", "Win32::Graphics", "Win32::Storage", "Win32::Security"];
 
 /// Dependency names that bring Win32 in.
 const WINDOWS_DEPS: &[&str] = &["windows = {", "windows-sys", "windows-core"];
@@ -92,7 +96,7 @@ pub fn audit_at(root: &Path) -> Audit {
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
         let in_windows_crate = file.components().any(|c| c.as_os_str().to_string_lossy() == WINDOWS_CRATE);
         if !in_windows_crate && WINDOWS_MARKERS.iter().any(|m| text.contains(m)) {
-            audit.windows_surface.push(Violation { file: file.clone(), reason: "Windows-only code outside mandara-platform-windows".into() });
+            audit.windows_surface.push(Violation { file: file.clone(), reason: "Windows API calls outside mandara-platform-windows".into() });
         }
         if !in_windows_crate && IMPLICIT_GATES.iter().any(|m| text.contains(m)) {
             audit.implicit_gates.push(Violation { file: file.clone(), reason: "implicit not(freebsd)/not(linux) platform gate".into() });
@@ -175,12 +179,25 @@ mod tests {
     }
 
     #[test]
-    fn windows_code_outside_the_platform_crate_is_a_violation() {
+    fn win32_calls_outside_the_platform_crate_are_a_violation() {
         let root = tree();
-        write(&root, "crates/app/src/win.rs", "#[cfg(windows)]\nfn thing() {}\n");
+        write(
+            &root,
+            "crates/app/src/win.rs",
+            "use windows::Win32::Foundation::HWND;\nfn thing() {}\n",
+        );
         let audit = audit_at(&root);
         assert_eq!(audit.windows_surface.len(), 1);
         assert!(audit.windows_surface[0].file.ends_with("win.rs"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_windows_cfg_branch_without_api_calls_is_not_a_violation() {
+        let root = tree();
+        write(&root, "crates/app/src/layout.rs", "#[cfg(target_os = \"windows\")]\nfn windows_default() -> u32 { 4 }\n");
+        let audit = audit_at(&root);
+        assert!(audit.windows_surface.is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -190,7 +207,7 @@ mod tests {
         write(
             &root,
             &format!("crates/{WINDOWS_CRATE}/src/win.rs"),
-            "#[cfg(windows)]\nfn thing() {}\n",
+            "use windows::Win32::Foundation::HWND;\nfn thing() {}\n",
         );
         write(
             &root,
