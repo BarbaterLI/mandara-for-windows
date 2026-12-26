@@ -14,7 +14,6 @@
 
 use mandara_platform::process::InstanceGuard;
 use mandara_platform::{PlatformError, Result};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{BOOL, CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZE};
 
