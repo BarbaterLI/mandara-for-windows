@@ -1,0 +1,31 @@
+[package]
+name = "mandara-platform-windows"
+description = "The Windows host of Mandara's platform contracts: process model, surface primitives (click-through, AppBar, desktop layer, software layered windows)"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mandara-platform.workspace = true
+
+# The same `windows` binding GPUI's own Windows platform links (0.62, one
+# copy in the tree). Features beyond GPUI's are the ones the process
+# model and surface primitives need.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_RestartManager",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

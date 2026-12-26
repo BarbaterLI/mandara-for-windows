@@ -1,0 +1,159 @@
+//! The software layered window (the plan's §4.4 capability 1, the
+//! Rainmeter path): a `WS_EX_LAYERED` window whose pixels come from a
+//! top-down 32-bit DIB section presented through `UpdateLayeredWindow`
+//! with `ULW_ALPHA` and a premultiplied-alpha `AC_SRC_ALPHA` blend.
+//!
+//! This is the stage 0 fallback for pixel-perfect transparency: every
+//! frame is read back from a memory bitmap, which costs a copy but is
+//! the technique fifteen years of wallpaper engines and Rainmeter skins
+//! have run on. The DirectComposition route (no readback) is the
+//! primary plan and lands in `vendor/gpui_windows`.
+//!
+//! `VERIFY(windows 0.62)`: the GDI and `UpdateLayeredWindow` binding
+//! shapes (which parameters are `Option<_>`, and the module of
+//! `BLENDFUNCTION`) are the ones to confirm at the first Windows
+//! compile.
+
+use mandara_platform::canvas::CanvasHandle;
+use mandara_platform::{PlatformError, Result};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+    HBITMAP, HDC, HGDIOBJ,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, COLORREF, HWND_TOPMOST, POINT, SIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ULW_ALPHA,
+    UpdateLayeredWindow,
+};
+
+use crate::ffi;
+
+/// Bits per pixel of the DIB: the only format `UpdateLayeredWindow`
+/// blends with `AC_SRC_ALPHA`.
+const BPP: u16 = 32;
+
+/// Puts the window always-on-top (the band Mandara's shell surfaces
+/// occupy), without activating or moving it.
+pub fn keep_on_top(hwnd: HWND) -> Result<()> {
+    // SAFETY: the handle is a window of this process; no move, no size,
+    // no activation — only the z-order.
+    unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.map_err(ffi::err)
+}
+
+/// A DIB-backed software canvas presented onto a layered window.
+pub struct SoftwareLayeredCanvas {
+    hwnd: HWND,
+    dc: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+    bits: *mut u8,
+    width: i32,
+    height: i32,
+}
+
+impl SoftwareLayeredCanvas {
+    /// Creates the canvas behind an already-layered window of `width` ×
+    /// `height` pixels.
+    pub fn new(hwnd: HWND, width: i32, height: i32) -> Result<Self> {
+        // SAFETY: a borrowed screen DC, returned below.
+        let screen = unsafe { GetDC(None) };
+        // SAFETY: any DC can host a DIB section.
+        let dc = unsafe { CreateCompatibleDC(Some(screen)) }.map_err(ffi::err)?;
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                // Negative height: a top-down DIB, the row order pixels
+                // are written in.
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: BPP,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
+        // SAFETY: the info struct is initialized; the bits pointer is ours.
+        let bitmap = unsafe { CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) }.map_err(ffi::err)?;
+        // SAFETY: the DC and bitmap are owned by us; the previous object
+        // is restored on drop.
+        let previous = unsafe { SelectObject(dc, bitmap.into()) }.map_err(ffi::err)?;
+        // SAFETY: the screen DC was borrowed and is returned here.
+        unsafe { ReleaseDC(None, screen) };
+        Ok(Self { hwnd, dc, bitmap, previous, bits: bits as *mut u8, width, height })
+    }
+}
+
+impl CanvasHandle for SoftwareLayeredCanvas {
+    fn write_bgra(&mut self, x: u32, y: u32, w: u32, h: u32, pixels: &[u8]) -> Result<()> {
+        let expected = w as usize * h as usize * 4;
+        if pixels.len() != expected {
+            return Err(PlatformError::Io(std::io::Error::other(format!(
+                "canvas write of {w}x{h} expects {expected} bytes, got {}",
+                pixels.len()
+            ))));
+        }
+        let stride = self.width as usize * 4;
+        let (x, y, w, h) = (x as usize, y as usize, w as usize, h as usize);
+        if x + w > self.width as usize || y + h > self.height as usize {
+            return Err(PlatformError::Io(std::io::Error::other(format!(
+                "canvas write of {w}x{h} at ({x}, {y}) exceeds {}x{}",
+                self.width, self.height
+            ))));
+        }
+        // SAFETY: the DIB is `width × height` 32-bit pixels; both rects are
+        // bounds-checked above, and the source slice is the checked length.
+        unsafe {
+            for row in 0..h {
+                let source = pixels.as_ptr().add(row * w * 4);
+                let target = self.bits.add((y + row) * stride + x * 4);
+                std::ptr::copy_nonoverlapping(source, target, w * 4);
+            }
+        }
+        Ok(())
+    }
+
+    fn present(&mut self) -> Result<()> {
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA,
+        };
+        let source = POINT { x: 0, y: 0 };
+        let size = SIZE { cx: self.width, cy: self.height };
+        // SAFETY: the window, DC and bitmap are owned; the blend function
+        // is the documented premultiplied-alpha pair for ULW_ALPHA.
+        let updated = unsafe {
+            UpdateLayeredWindow(
+                self.hwnd,
+                None,
+                None,
+                Some(&size),
+                Some(self.dc),
+                Some(&source),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            )
+        };
+        updated.map_err(ffi::err)
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (self.width as u32, self.height as u32)
+    }
+}
+
+impl Drop for SoftwareLayeredCanvas {
+    fn drop(&mut self) {
+        // SAFETY: restore the DC's previous object, then delete the DC and
+        // the bitmap — the ownership order GDI requires.
+        unsafe {
+            let _ = SelectObject(self.dc, self.previous);
+            DeleteDC(self.dc);
+            DeleteObject(self.bitmap);
+        }
+    }
+}

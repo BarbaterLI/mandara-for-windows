@@ -11,6 +11,7 @@ members = [
     "crates/mandara-compositor",
     "crates/mandara-core",
     "crates/mandara-platform",
+    "crates/mandara-platform-windows",
     "crates/mandara-plugins",
     "crates/mandara-services",
     "crates/mandara-studio",
@@ -57,6 +58,9 @@ mandara-core = { path = "crates/mandara-core" }
 # Windows host (mandara-platform-windows): surfaces, displays, input
 # regions, locks, canvases, the process model and directory layout.
 mandara-platform = { path = "crates/mandara-platform" }
+# The Windows host of those contracts: Win32 process model and surface
+# primitives. Empty on non-Windows targets.
+mandara-platform-windows = { path = "crates/mandara-platform-windows" }
 mandara-config = { path = "crates/mandara-config" }
 mandara-theme = { path = "crates/mandara-theme" }
 mandara-compositor = { path = "crates/mandara-compositor" }
