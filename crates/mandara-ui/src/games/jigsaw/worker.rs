@@ -209,7 +209,7 @@ fn run(mut command: Command, memory: u64, time: Duration, cancel: &AtomicBool) -
 /// maps, its program and libraries too.
 #[cfg(target_os = "linux")]
 const MEMORY_LIMIT: libc::c_int = libc::RLIMIT_DATA as _;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 const MEMORY_LIMIT: libc::c_int = libc::RLIMIT_AS as _;
 
 /// The most this process may ask for. Async-signal-safe: one system call.

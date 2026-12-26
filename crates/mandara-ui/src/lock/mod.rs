@@ -40,7 +40,7 @@ pub mod pam;
 #[cfg(target_os = "linux")]
 mod adopt;
 /// Without `/proc` and pidfds no running locker is adopted.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 mod adopt {
     pub fn marker_locker() -> Option<u32> {
         None

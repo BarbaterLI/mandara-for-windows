@@ -65,7 +65,7 @@ pub fn parse_proc_net_dev(text: &str) -> Vec<Counters> {
         .collect()
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn read_counters() -> Vec<Counters> {
     parse_proc_net_dev(&std::fs::read_to_string("/proc/net/dev").unwrap_or_default())
 }
@@ -92,7 +92,7 @@ pub enum LinkKind {
 
 impl LinkKind {
     /// Classifies by name, refined by sysfs when available.
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     pub fn classify(name: &str) -> Self {
         let sys = std::path::Path::new("/sys/class/net").join(name);
         if sys.join("wireless").exists() || sys.join("phy80211").exists() {

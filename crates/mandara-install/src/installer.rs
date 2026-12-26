@@ -2206,7 +2206,7 @@ impl<'a> Installer<'a> {
 
     /// Whether a running `mandara` process runs `bin` (procfs). The kernel
     /// names the binary with every symlink resolved, so `bin` is too.
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     fn shell_runs(&mut self, bin: &Path) -> bool {
         let Ok(procs) = std::fs::read_dir(self.facts.sys("/proc")) else { return false };
         let bin = canonical(bin);

@@ -304,7 +304,7 @@ pub fn pids_of(program: &str) -> Vec<u32> {
 
 /// Process ids whose command name or executable matches `program`
 /// (`/proc`; only this user's processes, never the shell itself).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn pids_of(program: &str) -> Vec<u32> {
     use std::os::unix::fs::MetadataExt as _;
     let base = std::path::Path::new(program).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

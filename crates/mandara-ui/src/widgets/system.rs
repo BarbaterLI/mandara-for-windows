@@ -1,6 +1,6 @@
 //! CPU and memory load from procfs (sysctl on FreeBSD).
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 use std::fs;
 
 /// Aggregate CPU jiffies from the first line of `/proc/stat`.
@@ -50,7 +50,7 @@ pub fn parse_mem_usage(meminfo: &str) -> Option<f32> {
     Some(1.0 - available as f32 / total as f32)
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn read_cpu_times() -> Option<CpuTimes> {
     parse_cpu_times(&fs::read_to_string("/proc/stat").ok()?)
 }
@@ -61,7 +61,7 @@ pub fn read_cpu_times() -> Option<CpuTimes> {
     mandara_services::freebsd::host::cpu_ticks().map(|t| CpuTimes { busy: t.busy, total: t.total })
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn read_mem_usage() -> Option<f32> {
     parse_mem_usage(&fs::read_to_string("/proc/meminfo").ok()?)
 }
@@ -102,7 +102,7 @@ pub fn uptime() -> Option<String> {
 }
 
 /// Seconds since boot (`/proc/uptime`; `kern.boottime` on FreeBSD).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn uptime_secs() -> Option<u64> {
     let secs: f64 = fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
     Some(secs as u64)
@@ -115,7 +115,7 @@ pub fn uptime_secs() -> Option<u64> {
 
 /// This machine's host name (`/proc/sys/kernel/hostname`; `kern.hostname`
 /// on FreeBSD).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn hostname() -> String {
     fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_string()).unwrap_or_default()
 }
@@ -126,7 +126,7 @@ pub fn hostname() -> String {
 }
 
 /// The kernel release (`6.17.2-arch1-1`; `14.4-RELEASE` on FreeBSD).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn kernel_release() -> String {
     fs::read_to_string("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string()).unwrap_or_default()
 }

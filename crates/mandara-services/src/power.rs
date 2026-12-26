@@ -586,7 +586,7 @@ async fn read_state(conn: &Connection) -> PowerState {
         Ok((on_battery, devices)) => (true, None, on_battery, devices),
         #[cfg(target_os = "freebsd")]
         Err(e) => acpi_fallback(e).await,
-        #[cfg(not(target_os = "freebsd"))]
+        #[cfg(target_os = "linux")]
         Err(e) => (false, Some(e), false, Vec::new()),
     };
     PowerState { ready: true, profiles, profiles_error, upower, upower_error, on_battery, devices }

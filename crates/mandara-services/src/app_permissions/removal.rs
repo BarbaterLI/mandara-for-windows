@@ -8,7 +8,7 @@ pub(super) fn remove(lock: &WriteLock, expected: FileStamp) -> Result<()> {
     {
         linux::remove(lock, expected, || {}, |_| {})
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     {
         let _ = (lock, expected);
         anyhow::bail!(mandara_i18n::t(

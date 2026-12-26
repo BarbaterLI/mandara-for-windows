@@ -477,7 +477,7 @@ pub(crate) fn running_image(exe: &Path, version: &str) -> bool {
 }
 
 /// [`running_image`] where the running image can't be named: never.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 pub(crate) fn running_image(_exe: &Path, _version: &str) -> bool {
     false
 }

@@ -102,7 +102,7 @@ fn process_args(pid: u32) -> Vec<u8> {
     {
         crate::freebsd::procs::args(pid)
     }
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     {
         std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default()
     }

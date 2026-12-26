@@ -211,7 +211,7 @@ pub fn running_image() -> std::io::Result<PathBuf> {
     {
         Ok(PathBuf::from("/proc/self/exe"))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     {
         std::env::current_exe()
     }

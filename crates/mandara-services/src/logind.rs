@@ -20,7 +20,7 @@ const LOCK_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// The login manager's D-Bus names: logind, or ConsoleKit2 on FreeBSD.
 pub mod bus {
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     mod names {
         pub const DEST: &str = "org.freedesktop.login1";
         pub const MANAGER_PATH: &str = "/org/freedesktop/login1";
@@ -40,7 +40,7 @@ pub mod bus {
     pub use names::*;
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const DEST: &str = bus::DEST;
 
 /// FreeBSD: this process's ConsoleKit2 session (`GetSessionForUnixProcess`;
@@ -53,7 +53,7 @@ pub async fn session_path(conn: &zbus::Connection) -> zbus::Result<OwnedObjectPa
 
 /// Object path of the session this process belongs to: `$XDG_SESSION_ID`,
 /// else the session of our PID, else the user's display session.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub async fn session_path(conn: &zbus::Connection) -> zbus::Result<OwnedObjectPath> {
     let manager = proxy(conn, DEST, "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await?;
     if let Ok(id) = std::env::var("XDG_SESSION_ID")
@@ -76,7 +76,7 @@ pub async fn session_path(conn: &zbus::Connection) -> zbus::Result<OwnedObjectPa
 }
 
 /// The session id (`"3"`, `"c2"`) of this process's logind session.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub async fn session_id(conn: &zbus::Connection) -> zbus::Result<String> {
     if let Ok(id) = std::env::var("XDG_SESSION_ID")
         && !id.is_empty()

@@ -14,7 +14,7 @@ pub(crate) fn rename(from: &File, name: &OsStr, to: &File, destination: &OsStr) 
         )?;
         Ok(())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     {
         let _ = (from, name, to, destination);
         Err(io::ErrorKind::Unsupported.into())

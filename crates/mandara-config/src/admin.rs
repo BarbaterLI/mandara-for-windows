@@ -130,7 +130,7 @@ pub fn same_contents(a: &Path, b: &Path) -> bool {
 }
 
 /// Copies `$1` (the running binary) into `$0` ([`ADMIN_EXE`]), root-owned.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 macro_rules! install_script {
     () => {
         "install -D -o root -g root -m 0755 \"$1\" \"$0\""
@@ -162,7 +162,7 @@ fn running_binary() -> std::io::Result<PathBuf> {
 
 /// Other systems have no stable handle (FreeBSD's procfs is optional): the
 /// path of the running binary.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 fn running_binary() -> std::io::Result<PathBuf> {
     std::env::current_exe()
 }

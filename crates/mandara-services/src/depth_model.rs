@@ -451,7 +451,7 @@ fn status_kib(key: &str) -> u64 {
 }
 
 /// `/proc/self/status` field `key` in KiB.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn status_kib(key: &str) -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()

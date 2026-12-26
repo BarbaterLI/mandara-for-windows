@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use crate::manager::{BACKUP_DIR, BACKUP_DIR_MODE, Runner, SysRoot, SystemRunner, owned_by_us, plain_unit_stem, undo_command, write_atomic};
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub const GREETD_CONFIG: &str = "/etc/greetd/config.toml";
 /// FreeBSD: greetd reads `/usr/local/etc/greetd/config.toml` first (its
 /// FreeBSD port's prefix).

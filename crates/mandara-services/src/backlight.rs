@@ -14,25 +14,25 @@
 //! re-reads `brightness` for the value it reports. Machines without a
 //! backlight (desktops) simply get no watcher.
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const BACKLIGHT_ROOT: &str = "/sys/class/backlight";
 /// Lowest brightness `raw_for` allows, as a fraction of the maximum.
 const MIN_LEVEL: f32 = 0.01;
 /// Re-read interval for backlight drivers that never notify.
 const BACKLIGHT_RESYNC: Duration = Duration::from_secs(30);
 /// Back-off after a failed `poll(2)`.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const POLL_RETRY: Duration = Duration::from_secs(1);
 /// Updates buffered for the UI.
 const UPDATE_QUEUE: usize = 4;
 /// Bytes read from a sysfs number attribute (`"4294967295\n"` fits).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const SYSFS_NUMBER_BYTES: usize = 16;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -56,7 +56,7 @@ impl Backlight {
         ((level.clamp(0.0, 1.0) * self.max as f32).round() as u32).clamp(floor.min(self.max), self.max)
     }
 
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     fn read(dir: &Path) -> Option<Self> {
         let name = dir.file_name()?.to_string_lossy().to_string();
         let max = read_u32(&dir.join("max_brightness"))?;
@@ -67,13 +67,13 @@ impl Backlight {
     }
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn read_u32(path: &Path) -> Option<u32> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
 /// Parses a sysfs number re-read from an open file (no allocation).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn pread_u32(file: &std::fs::File) -> Option<u32> {
     let mut buf = [0u8; SYSFS_NUMBER_BYTES];
     let n = rustix::io::pread(file, &mut buf, 0).ok()?;
@@ -81,7 +81,7 @@ fn pread_u32(file: &std::fs::File) -> Option<u32> {
 }
 
 /// Every backlight device.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn devices() -> Vec<Backlight> {
     let Ok(dir) = std::fs::read_dir(BACKLIGHT_ROOT) else { return Vec::new() };
     dir.flatten().filter_map(|e| Backlight::read(&e.path())).filter(|b| b.max > 0).collect()
@@ -89,7 +89,7 @@ pub fn devices() -> Vec<Backlight> {
 
 /// The backlight to drive: firmware interfaces beat platform ones beat raw
 /// registers (the kernel's own preference order), then the finest range.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn primary() -> Option<Backlight> {
     let rank = |b: &Backlight| match std::fs::read_to_string(Path::new(BACKLIGHT_ROOT).join(&b.name).join("type")).unwrap_or_default().trim() {
         "firmware" => 0,
@@ -100,7 +100,7 @@ pub fn primary() -> Option<Backlight> {
 }
 
 /// Re-reads one device.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn read(name: &str) -> Option<Backlight> {
     Backlight::read(&Path::new(BACKLIGHT_ROOT).join(name))
 }
@@ -108,7 +108,7 @@ pub fn read(name: &str) -> Option<Backlight> {
 /// Sets the raw brightness through logind (`org.freedesktop.login1`
 /// `Session.SetBrightness("backlight", name, value)` on the caller's
 /// session) on the service runtime; the receiver gets the result.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn set_brightness(name: &str, value: u32) -> async_channel::Receiver<Result<String, String>> {
     let (tx, rx) = async_channel::bounded(1);
     let name = name.to_string();
@@ -127,7 +127,7 @@ pub fn set_brightness(name: &str, value: u32) -> async_channel::Receiver<Result<
 }
 
 /// Follows the primary backlight. `None` when the machine has none.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn watch_backlight() -> Option<async_channel::Receiver<Backlight>> {
     let device = primary()?;
     let dir = PathBuf::from(BACKLIGHT_ROOT).join(&device.name);
@@ -288,7 +288,7 @@ mod tests {
     }
 
     /// `Backlight::read` prefers the `brightness` attribute when both exist.
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn read_prefers_brightness_over_actual() {
         let dir = tempfile::tempdir().unwrap();

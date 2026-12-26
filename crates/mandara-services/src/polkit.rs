@@ -59,7 +59,7 @@ const REREGISTER_AFTER: std::time::Duration = std::time::Duration::from_secs(30)
 
 pub const AGENT_PATH: &str = "/org/mandara/PolicyKit1/AuthenticationAgent";
 pub const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub const HELPER_PATHS: [&str; 3] =
     ["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1", "/usr/lib/policykit-1/polkit-agent-helper-1"];
 /// FreeBSD's polkit port (`sysutils/polkit`) installs its setuid helper
@@ -831,7 +831,7 @@ pub fn process_subject(pid: u32, uid: u32) -> Subject {
 }
 
 /// What the agent registers for, and how it's logged: the logind session.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 async fn agent_subject(conn: &zbus::Connection) -> zbus::Result<(&'static str, HashMap<&'static str, Value<'static>>, String)> {
     let session = crate::logind::session_id(conn).await?;
     let (kind, details) = session_subject(session.clone());

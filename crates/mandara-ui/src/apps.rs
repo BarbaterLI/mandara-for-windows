@@ -610,7 +610,7 @@ fn launched_apps_procs() -> Option<&'static std::ffi::CString> {
     Some(procs)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 fn launched_apps_procs() -> Option<&'static std::ffi::CString> {
     None
 }

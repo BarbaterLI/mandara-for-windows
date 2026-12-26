@@ -835,7 +835,7 @@ pub fn spawn_audio_service() -> AudioService {
                     }
                     #[cfg(target_os = "freebsd")]
                     None => (AudioState { all_muted, ..oss::state().unwrap_or_default() }, Vec::new()),
-                    #[cfg(not(target_os = "freebsd"))]
+                    #[cfg(target_os = "linux")]
                     None => (AudioState::default(), Vec::new()),
                 }
             })

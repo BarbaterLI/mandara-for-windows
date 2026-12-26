@@ -22,7 +22,7 @@ pub fn load(db: &mut fontdb::Database) {
             db.load_fonts_dir(home.join(".local/share/fonts"));
         }
     }
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     db.load_system_fonts();
 }
 

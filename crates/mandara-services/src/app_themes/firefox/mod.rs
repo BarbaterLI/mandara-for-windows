@@ -52,7 +52,7 @@ pub fn host() -> Result<()> {
     {
         host::run(&Locations::current()?)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     {
         anyhow::bail!(
             "the browser native host requires Linux; an existing Pywalfox host can still receive generated colors"

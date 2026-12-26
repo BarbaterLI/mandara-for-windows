@@ -515,7 +515,7 @@ fn peer(stream: &UnixStream) -> Option<(i32, u32)> {
 
 /// The AUR step exists only on Arch Linux; elsewhere no caller can be
 /// checked, so every request is refused.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 fn peer(_: &UnixStream) -> Option<(i32, u32)> {
     None
 }

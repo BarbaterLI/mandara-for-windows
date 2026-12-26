@@ -150,12 +150,12 @@ fn visible_pid(pid: libc::pid_t) -> Option<u32> {
     u32::try_from(pid).ok().filter(|pid| *pid != 0)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 pub fn display_server_pid() -> Option<u32> {
     None
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 fn display_owner() -> Option<CompositorKind> {
     None
 }

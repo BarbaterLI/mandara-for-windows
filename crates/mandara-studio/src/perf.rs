@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, AsyncApp, Entity, Global};
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 use mandara_core::drm_usage;
 
 /// How many samples the sparklines keep (one per second).
@@ -25,11 +25,11 @@ const BYTES_PER_KIB: u64 = 1024;
 /// Shortest interval CPU usage is computed over (guards a zero divisor).
 const MIN_SAMPLE_SECS: f32 = 1e-3;
 /// `/proc/<pid>/stat` fields after the command name: state is 0.
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 const STAT_UTIME: usize = 11;
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 const STAT_STIME: usize = 12;
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 const STAT_THREADS: usize = 17;
 
 /// Resolves the running shell's pid (over IPC); installed by the app.
@@ -296,19 +296,19 @@ fn ticks_per_second() -> f32 {
     mandara_services::freebsd::procs::RUNTIME_PER_SECOND
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn ticks_per_second() -> f32 {
     rustix::param::clock_ticks_per_second() as f32
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn read_raw(pid: u32) -> Option<Raw> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let raw = parse_stat(&stat, &std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?)?;
     Some(Raw { vram_kib: read_vram_kib(pid), ..raw })
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 /// Video memory of `pid`: every open DRM file reports its client's usage in
 /// `/proc/<pid>/fdinfo` (one GPU client can be open through several files,
 /// so each client id counts once).
@@ -322,14 +322,14 @@ fn read_vram_kib(pid: u32) -> Option<u64> {
     (!clients.is_empty()).then(|| clients.values().sum())
 }
 
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 /// `(client id, KiB)` from one fdinfo file, if it is a DRM client that
 /// reports device memory.
 fn parse_fdinfo(text: &str) -> Option<(String, u64)> {
     Some((drm_usage::field(text, "drm-client-id")?.to_string(), drm_usage::vram_kib(text)?))
 }
 
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 /// Parses `utime + stime`, the thread count and `VmRSS`. The command name
 /// in `stat` may contain spaces, so fields are counted after the last `)`.
 fn parse_stat(stat: &str, status: &str) -> Option<Raw> {

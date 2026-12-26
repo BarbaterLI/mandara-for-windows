@@ -75,7 +75,7 @@ pub fn running(target: Target) -> Result<NativeConfig> {
     )
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 pub fn running(_: Target) -> Result<NativeConfig> {
     Ok(NativeConfig::default())
 }

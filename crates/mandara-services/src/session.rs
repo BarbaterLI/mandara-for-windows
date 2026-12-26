@@ -72,7 +72,7 @@ impl SessionAction {
     }
 
     /// The logind call this action makes (documentation / diagnostics).
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     pub fn describe(self) -> &'static str {
         match self {
             SessionAction::Lock => "login1.Session.Lock",
@@ -135,7 +135,7 @@ impl SessionAction {
             SessionAction::Lock | SessionAction::Logout => {
                 // logind's Lock is only a signal: with nobody subscribed it
                 // would "succeed" and lock nothing.
-                #[cfg(not(target_os = "freebsd"))]
+                #[cfg(target_os = "linux")]
                 if self == SessionAction::Lock && !crate::logind::lock_requests_handled() {
                     return Err(t("The lock screen did not confirm that the session is locked").into());
                 }

@@ -427,7 +427,7 @@ pub fn net_bytes(text: &str) -> Option<(u64, u64)> {
 
 /// Received / sent bytes of every link but loopback: `/proc/net/dev`, or
 /// FreeBSD's `getifaddrs` link data.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn read_net_bytes() -> Option<(u64, u64)> {
     std::fs::read_to_string("/proc/net/dev").ok().and_then(|t| net_bytes(&t))
 }

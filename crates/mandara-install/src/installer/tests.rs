@@ -680,7 +680,7 @@ fn conflicts_are_retired_when_accepted() {
 
 /// A fake running shell: `/proc/<pid>` under the fixture root, its `exe`
 /// naming `target` as the kernel would (symlinks resolved).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn running_shell(f: &Fixture, target: &Path) {
     let dir = f.root().join("proc/4242");
     std::fs::create_dir_all(&dir).unwrap();
@@ -688,14 +688,14 @@ fn running_shell(f: &Fixture, target: &Path) {
     std::os::unix::fs::symlink(target, dir.join("exe")).unwrap();
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn restarted(host: &FakeHost, bin: &Path) -> bool {
     host.ran().contains(&format!("{} msg restart", bin.display()))
 }
 
 /// A prefix behind a symlink: the kernel names the resolved path, and the
 /// shell running there is still this installation's.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn the_running_shell_is_found_through_a_symlinked_prefix() {
     let f = Fixture::new();
@@ -713,7 +713,7 @@ fn the_running_shell_is_found_through_a_symlinked_prefix() {
 /// Whether the shell runs this installation is decided before the binary
 /// is replaced: here the old `mandara` was a symlink the new file replaces,
 /// so afterwards the path no longer leads to what the shell runs.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn the_running_shell_is_matched_before_the_binary_is_replaced() {
     let f = Fixture::new();
@@ -730,7 +730,7 @@ fn the_running_shell_is_matched_before_the_binary_is_replaced() {
     assert!(restarted(&host, &bin), "{:#?}", host.ran());
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 #[test]
 fn no_restart_without_a_running_shell_of_this_installation() {
     let f = Fixture::new();

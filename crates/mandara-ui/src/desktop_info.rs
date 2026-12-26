@@ -47,7 +47,7 @@ fn cpu_name() -> String {
     mandara_services::freebsd::host::cpu_model()
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn cpu_name() -> String {
     std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("model name").and_then(|r| r.split_once(':')).map(|(_, v)| v.trim().to_string()))).unwrap_or_default()
 }
@@ -127,7 +127,7 @@ fn memory() -> (u64, u64) {
     mandara_services::freebsd::host::memory().map(|m| (m.used(), m.total)).unwrap_or_default()
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn memory() -> (u64, u64) {
     let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let kb = |key: &str| text.lines().find_map(|l| l.strip_prefix(key)).and_then(|r| r.split_whitespace().next()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) * KIB;
@@ -135,7 +135,7 @@ fn memory() -> (u64, u64) {
     (total.saturating_sub(free), total)
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const KIB: u64 = 1024;
 /// The machine's logo, drawn at most this big, physical px.
 const LOGO_PX: u32 = 220;

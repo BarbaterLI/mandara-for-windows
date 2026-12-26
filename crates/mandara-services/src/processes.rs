@@ -41,17 +41,17 @@ const MIN_SAMPLE_GAP_S: f32 = 0.05;
 const PERCENT: f32 = 100.0;
 /// `/proc/<pid>/stat` fields after `(comm)`, 0-based from `state` (field 3):
 /// ppid (4), utime (14), stime (15), rss in pages (24).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const STAT_PPID: usize = 1;
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const STAT_UTIME: usize = 11;
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const STAT_STIME: usize = 12;
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const STAT_RSS: usize = 21;
 /// Keep ordinary procfs files between samples without retaining an unusually
 /// large command line after its process exits.
-#[cfg(any(test, not(target_os = "freebsd")))]
+#[cfg(any(test, target_os = "linux"))]
 const PROC_REUSE_BYTES: usize = 4 * 1024;
 
 impl Process {
@@ -60,7 +60,7 @@ impl Process {
     }
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 /// File buffers reused across processes and samples.
 #[derive(Default)]
 struct ProcReader {
@@ -69,7 +69,7 @@ struct ProcReader {
     bytes: Vec<u8>,
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 impl ProcReader {
     fn path(&mut self, pid: u32, file: &str) -> &str {
         use std::fmt::Write as _;
@@ -112,7 +112,7 @@ pub struct Sampler {
     prev: HashMap<u32, u64>,
     at: Option<Instant>,
     users: HashMap<u32, String>,
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     reader: ProcReader,
 }
 
@@ -133,7 +133,7 @@ impl Sampler {
         let mut out = Vec::with_capacity(self.prev.len());
         #[cfg(target_os = "freebsd")]
         freebsd::read_all(&self.users, &mut out);
-        #[cfg(not(target_os = "freebsd"))]
+        #[cfg(target_os = "linux")]
         {
             let Ok(dir) = std::fs::read_dir("/proc") else { return out };
             let page = page_size();
@@ -153,7 +153,7 @@ impl Sampler {
         self.prev.clear();
         self.prev.extend(out.iter().map(|p| (p.pid, p.ticks)));
         self.at = Some(now);
-        #[cfg(not(target_os = "freebsd"))]
+        #[cfg(target_os = "linux")]
         self.reader.finish_sample();
         out
     }
@@ -161,7 +161,7 @@ impl Sampler {
 
 /// Units of [`Process::ticks`] per second: clock ticks from procfs, the
 /// microseconds of `ki_runtime` on FreeBSD.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn clock_ticks() -> u64 {
     rustix::param::clock_ticks_per_second()
 }
@@ -185,7 +185,7 @@ fn share_of_machine(ticks: u64, elapsed_s: f32, hz: f32, cpus: f32) -> f32 {
     ((ticks as f32 / hz) / elapsed_s * PERCENT / cpus.max(1.0)).min(PERCENT)
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn page_size() -> u64 {
     rustix::param::page_size() as u64
 }
@@ -203,7 +203,7 @@ fn read_users() -> HashMap<u32, String> {
         .collect()
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 /// One process, or `None` for kernel threads and vanished pids. Kernel
 /// threads are recognized from `stat` alone, before any other file is read.
 fn read_process(pid: u32, users: &HashMap<u32, String>, reader: &mut ProcReader, page: u64) -> Option<Process> {
@@ -316,7 +316,7 @@ pub fn kill(pid: u32, force: bool) -> Result<(), String> {
     })
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn is_alive(pid: u32) -> bool {
     std::path::Path::new(&format!("/proc/{pid}")).exists()
 }
@@ -374,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     fn proc_reader_keeps_small_buffers_and_releases_unusual_command_lines() {
         let mut reader = ProcReader { path: String::with_capacity(32), text: String::from("a process stat"), bytes: Vec::from(b"command\0line".as_slice()) };
         let pointers = (reader.path.as_ptr(), reader.text.as_ptr(), reader.bytes.as_ptr());

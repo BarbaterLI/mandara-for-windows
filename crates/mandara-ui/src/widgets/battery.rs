@@ -59,7 +59,7 @@ pub fn read_battery_from(root: &Path) -> Option<BatteryInfo> {
     })
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn read_battery() -> Option<BatteryInfo> {
     read_battery_from(Path::new("/sys/class/power_supply"))
 }

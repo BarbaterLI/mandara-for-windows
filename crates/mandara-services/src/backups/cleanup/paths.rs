@@ -10,7 +10,7 @@ pub(super) fn mount_id(file: &File) -> Result<u64> {
         ensure!(stamp.stx_mask & StatxFlags::MNT_ID.bits() != 0, "filesystem mount identity is unavailable");
         Ok(stamp.stx_mnt_id)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     { let _ = file; anyhow::bail!("{}", t("Reviewed file cleanup is available on Linux.")) }
 }
 

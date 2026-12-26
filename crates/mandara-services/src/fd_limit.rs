@@ -74,7 +74,7 @@ pub fn restore_for(pid: u32) {
         // Best effort: a child that is already gone needs nothing.
         let _ = rustix::process::prlimit(Some(pid), Resource::Nofile, Rlimit { current: Some(soft), maximum: now.maximum });
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     let _ = pid;
 }
 

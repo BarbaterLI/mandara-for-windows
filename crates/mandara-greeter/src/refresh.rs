@@ -185,7 +185,7 @@ pub fn running_image() -> PathBuf {
     {
         PathBuf::from(format!("/proc/{}/exe", std::process::id()))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     {
         std::env::current_exe().unwrap_or_default()
     }

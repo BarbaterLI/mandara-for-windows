@@ -11,7 +11,7 @@ use std::time::Duration;
 fn mount(target: &std::path::Path) -> Mount {
     #[cfg(target_os = "linux")]
     let id = rustix::fs::statx(std::fs::File::open(target).unwrap(), "", rustix::fs::AtFlags::EMPTY_PATH, rustix::fs::StatxFlags::MNT_ID).unwrap().stx_mnt_id;
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
     let id = 8;
     Mount { id, device: "0:33".into(), root: "/".into(), target: target.into(), filesystem: "btrfs".into(), read_only: false, subvolume_id: Some(5) }
 }

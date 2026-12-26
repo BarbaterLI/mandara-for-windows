@@ -72,7 +72,7 @@ impl PowerAction {
             // started by this call, left it unanswered.
             #[cfg(target_os = "freebsd")]
             let conn = zbus::connection::Builder::system()?.method_timeout(mandara_services::freebsd::power::MANAGER_TIMEOUT).build().await?;
-            #[cfg(not(target_os = "freebsd"))]
+            #[cfg(target_os = "linux")]
             let conn = zbus::Connection::system().await?;
             let proxy = zbus::Proxy::new(&conn, bus::DEST, bus::MANAGER_PATH, bus::MANAGER).await?;
             let result = proxy.call::<_, _, ()>(self.method(), &(true,)).await;
@@ -98,7 +98,7 @@ impl PowerAction {
                 LoginStep::Refused => Err(result.err().map(|e| fbsd::login_screen_error(&fbsd::short_error(&e))).unwrap_or_default()),
             }
         }
-        #[cfg(not(target_os = "freebsd"))]
+        #[cfg(target_os = "linux")]
         result.map_err(|e| e.to_string())
     }
 }

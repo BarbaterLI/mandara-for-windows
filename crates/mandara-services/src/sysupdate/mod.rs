@@ -43,7 +43,7 @@ use serde::{Deserialize, Serialize};
 
 /// Folders the root side looks for programs in, in order. Only root-owned
 /// files there are run as root; `$PATH` is never consulted.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub const SAFE_DIRS: &[&str] = &["/run/current-system/sw/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"];
 /// FreeBSD: packages live in `/usr/local` (`/usr/local/sbin/pkg`; the
 /// `/usr/sbin/pkg` in base only bootstraps it, so it comes second), the
@@ -51,7 +51,7 @@ pub const SAFE_DIRS: &[&str] = &["/run/current-system/sw/bin", "/usr/sbin", "/us
 #[cfg(target_os = "freebsd")]
 pub const SAFE_DIRS: &[&str] = &["/usr/local/sbin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"];
 /// `PATH` given to every program the root side runs.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub const SAFE_PATH: &str = "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin";
 /// FreeBSD root's own default `PATH` (package scripts call tools from
 /// `/usr/local/bin`).
@@ -221,7 +221,7 @@ pub fn packaged_base() -> bool {
 }
 
 /// Only FreeBSD has a packaged base.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn packaged_base() -> bool {
     false
 }
@@ -459,7 +459,7 @@ pub fn kernel_modules_missing(release: &str, modules_root: &Path) -> bool {
 }
 
 /// The running kernel release (`uname -r`).
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn kernel_release() -> String {
     std::fs::read_to_string("/proc/sys/kernel/osrelease").map(|s| s.trim().to_string()).unwrap_or_default()
 }

@@ -381,7 +381,7 @@ fn own_drm_fdinfo() -> Vec<String> {
 }
 
 fn memory_report(cx: &gpui::App) -> Value {
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(target_os = "linux")]
     let roll = smaps_rollup(&std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default());
     // FreeBSD has no smaps: the resident set from this process's kinfo_proc.
     #[cfg(target_os = "freebsd")]

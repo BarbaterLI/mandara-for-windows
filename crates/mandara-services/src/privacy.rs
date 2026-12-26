@@ -56,7 +56,7 @@ const MAX_REQUESTS: usize = 256;
 const UPDATE_QUEUE: usize = 8;
 const VIDEO_PREFIX: &str = "video";
 const DEV: &str = "/dev";
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 const PROC: &str = "/proc";
 const PORTAL_PATH_REQUEST: &str = "/org/freedesktop/portal/desktop/request";
 const PORTAL_PATH_SESSION: &str = "/org/freedesktop/portal/desktop/session";
@@ -436,13 +436,13 @@ fn comm(pid: u32) -> Option<String> {
 }
 
 /// A process's short name.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn comm(pid: u32) -> Option<String> {
     std::fs::read_to_string(Path::new(PROC).join(pid.to_string()).join("comm")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// Processes (readable by us) holding a video device open.
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 pub fn camera_users() -> Vec<AppUse> {
     let Ok(procs) = std::fs::read_dir(PROC) else { return Vec::new() };
     let mut apps: Vec<AppUse> = Vec::new();
@@ -501,7 +501,7 @@ fn spawn_camera(w: Writer, poll: Duration) -> std::io::Result<()> {
 
 /// Device-node open notifications are inotify's; elsewhere the watcher
 /// falls back to scanning on a timer.
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "freebsd")]
 fn camera_inotify(_w: &Writer, _scan: &dyn Fn(&Writer)) -> Result<(), String> {
     Err("device open notifications need inotify".into())
 }

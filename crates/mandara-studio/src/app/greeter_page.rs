@@ -1138,7 +1138,7 @@ fn greetd_missing() -> Option<String> {
     (!installed).then(|| mandara_i18n::t("greetd isn't packaged for FreeBSD: build and install it from source first (Mandara's login manager guide has the steps), then apply").to_string())
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "linux")]
 fn greetd_missing() -> Option<String> {
     None
 }
