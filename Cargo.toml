@@ -10,6 +10,7 @@ members = [
     "crates/mandara-boot-look",
     "crates/mandara-compositor",
     "crates/mandara-core",
+    "crates/mandara-platform",
     "crates/mandara-plugins",
     "crates/mandara-services",
     "crates/mandara-studio",
@@ -52,6 +53,10 @@ type_complexity = "allow"
 [workspace.dependencies]
 # Internal crates
 mandara-core = { path = "crates/mandara-core" }
+# Platform contracts shared by the Linux hosts (in mandara-core) and the
+# Windows host (mandara-platform-windows): surfaces, displays, input
+# regions, locks, canvases, the process model and directory layout.
+mandara-platform = { path = "crates/mandara-platform" }
 mandara-config = { path = "crates/mandara-config" }
 mandara-theme = { path = "crates/mandara-theme" }
 mandara-compositor = { path = "crates/mandara-compositor" }

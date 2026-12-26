@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+# The platform contracts the Windows port addresses both platforms through.
+mandara-platform.workspace = true
 # The display ↔ output pairing (GPUI's display uuid is v5 of the output name).
 uuid = { version = "1", default-features = false, features = ["v5"] }
 gpui.workspace = true
