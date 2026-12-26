@@ -43,6 +43,10 @@
 //!   binary in a throw-away headless session (see [`resource_check`]).
 //! - `nix-runner <prepare | report>`: contain CI builders and report their
 //!   resource use (see [`nix_runner`]).
+//! - `platform-audit [--strict]`: the Windows port's isolation rules —
+//!   Windows code only in `mandara-platform-windows`, no implicit
+//!   platform gates — and the ungated Linux-only backlog (see
+//!   [`platform_audit`]).
 //! - `sandbox <command>`: a private headless demo desktop for screenshots
 //!   and end-to-end tests (see [`sandbox`]).
 //! - `mosaic OUT.png --cols N [--theme dark|light] TILE…`: screenshots as a
@@ -70,6 +74,7 @@ mod langpacks;
 mod loc;
 mod mosaic;
 mod nix_runner;
+mod platform_audit;
 mod proc;
 mod prune;
 mod release_key;
@@ -598,6 +603,7 @@ fn main() {
         Some("langpacks") => langpacks::langpacks(rest),
         Some("resource-check") => resource_check::resource_check(rest),
         Some("nix-runner") => nix_runner::nix_runner(rest),
+        Some("platform-audit") => platform_audit::platform_audit(rest),
         Some("sandbox") => sandbox::sandbox(rest),
         Some("mosaic") => mosaic::mosaic(rest),
         Some("prune") => prune::prune(rest),
@@ -605,7 +611,7 @@ fn main() {
         Some("templates") => templates::templates(rest),
         Some("wiki") => wiki::wiki(rest),
         _ => {
-            eprintln!("usage: cargo xtask <status [--json] | bump [--dry-run] [--commit] [--tag] [--init] [--refresh-templates] | verify | changelog [VERSION] | dist --target <triple> [--bin PATH] [--variant NAME] [--out DIR] | plugins [--out DIR] | checksums [--out DIR] | build [--target <triple>] [--variant NAME] [--profile P] [--features F] [--no-default-features] [--out DIR] [--no-readme] | art [--check | --compose [--only ID] [--out DIR] | --calligraphy] | banners [--check] | bootstrap [--check] | delta --old BIN --new BIN --out PATCH | apply-delta --old BIN --patch PATCH --out BIN [--sha256 HEX] | update-part --target <triple> [--variant NAME] [--out DIR] [--previous OLD.tar.gz] | plugin-delta --new ARCHIVE [--old ARCHIVE] --out DIR | langpacks [--version V | --bin PATH] [--dir DIR] [--out DIR] | resource-check BIN [config.toml] | nix-runner <prepare | report> | sandbox <up | down | shot | matte | msg | pointer | studio | shell | audio | notify | env> … | mosaic OUT.png --cols N [--width PX] [--gap PX] [--radius PX] [--theme dark|light] TILE… | prune [--max-gib N] [--watch MINUTES] [--dir PATH]… [--cargo-cache] [--dry-run] | release-key <new [--repo OWNER/NAME] [--secret NAME] [--backup PATH] [--force] | sign FILE [--env NAME]> | templates sync [--check | --pinned] [--keep-on-failure] | wiki --out DIR>");
+            eprintln!("usage: cargo xtask <status [--json] | bump [--dry-run] [--commit] [--tag] [--init] [--refresh-templates] | verify | changelog [VERSION] | dist --target <triple> [--bin PATH] [--variant NAME] [--out DIR] | plugins [--out DIR] | checksums [--out DIR] | build [--target <triple>] [--variant NAME] [--profile P] [--features F] [--no-default-features] [--out DIR] [--no-readme] | art [--check | --compose [--only ID] [--out DIR] | --calligraphy] | banners [--check] | bootstrap [--check] | delta --old BIN --new BIN --out PATCH | apply-delta --old BIN --patch PATCH --out BIN [--sha256 HEX] | update-part --target <triple> [--variant NAME] [--out DIR] [--previous OLD.tar.gz] | plugin-delta --new ARCHIVE [--old ARCHIVE] --out DIR | langpacks [--version V | --bin PATH] [--dir DIR] [--out DIR] | resource-check BIN [config.toml] | nix-runner <prepare | report> | platform-audit [--strict] | sandbox <up | down | shot | matte | msg | pointer | studio | shell | audio | notify | env> … | mosaic OUT.png --cols N [--width PX] [--gap PX] [--radius PX] [--theme dark|light] TILE… | prune [--max-gib N] [--watch MINUTES] [--dir PATH]… [--cargo-cache] [--dry-run] | release-key <new [--repo OWNER/NAME] [--secret NAME] [--backup PATH] [--force] | sign FILE [--env NAME]> | templates sync [--check | --pinned] [--keep-on-failure] | wiki --out DIR>");
             std::process::exit(EXIT_USAGE);
         }
     };
