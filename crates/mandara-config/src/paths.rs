@@ -38,26 +38,64 @@ pub fn app_themes_ledger() -> PathBuf {
     generated_dir().join("app-themes.toml")
 }
 
-/// `$XDG_CACHE_HOME/mandara` (usually `~/.cache/mandara`).
+/// `$XDG_CACHE_HOME/mandara` (usually `~/.cache/mandara`); on Windows
+/// `%LOCALAPPDATA%\mandara\cache` (the port plan's §4.6 layout).
 pub fn cache_dir() -> PathBuf {
-    dirs::cache_dir().unwrap_or_else(|| home().join(".cache")).join(APP_DIR)
+    #[cfg(target_os = "windows")]
+    {
+        local_app_data().join(APP_DIR).join("cache")
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        dirs::cache_dir().unwrap_or_else(|| home().join(".cache")).join(APP_DIR)
+    }
 }
 
 /// `$XDG_DATA_HOME` (usually `~/.local/share`): the folder other programs
-/// look in too (fonts, icons, applications).
+/// look in too (fonts, icons, applications); on Windows the local (not
+/// roaming) application data, so wallpapers and plugin state stay with the
+/// machine.
 pub fn data_home() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| home().join(".local/share"))
+    #[cfg(target_os = "windows")]
+    {
+        local_app_data()
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        dirs::data_dir().unwrap_or_else(|| home().join(".local/share"))
+    }
 }
 
-/// User data that is not configuration (notes, to-dos), `~/.local/share/mandara/`.
+/// User data that is not configuration (notes, to-dos),
+/// `~/.local/share/mandara/`; on Windows `%LOCALAPPDATA%\mandara/`.
 pub fn data_dir() -> PathBuf {
     data_home().join(APP_DIR)
 }
 
 /// Per-user state that is neither config nor data (last sidebar tab…),
-/// `$XDG_STATE_HOME/mandara` (usually `~/.local/state/mandara`).
+/// `$XDG_STATE_HOME/mandara` (usually `~/.local/state/mandara`); on
+/// Windows there is no XDG state concept, so it lives beside the cache
+/// under `%LOCALAPPDATA%\mandara\state`.
 pub fn state_dir() -> PathBuf {
-    dirs::state_dir().unwrap_or_else(|| home().join(".local/state")).join(APP_DIR)
+    #[cfg(target_os = "windows")]
+    {
+        local_app_data().join(APP_DIR).join("state")
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        dirs::state_dir().unwrap_or_else(|| home().join(".local/state")).join(APP_DIR)
+    }
+}
+
+/// The local (machine) application-data root on Windows; the `dirs`
+/// crate's `data_dir` is the roaming one there, which the port keeps for
+/// configuration alone.
+#[cfg(target_os = "windows")]
+fn local_app_data() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join("AppData").join("Local"))
 }
 
 /// Cross-app theme outputs, `~/.cache/mandara/themes/`.

@@ -32,6 +32,7 @@ pub mod kwin;
 pub mod login_layout;
 pub mod looks;
 pub mod mango_keys;
+pub mod migration;
 pub mod motion;
 pub mod open;
 pub mod outputs;
