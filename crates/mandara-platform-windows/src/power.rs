@@ -23,9 +23,9 @@ const UNKNOWN: u8 = 255;
 /// The machine's power status in one call.
 pub fn status() -> Result<PowerStatus> {
     let mut status = SYSTEM_POWER_STATUS::default();
-    // SAFETY: the struct is ours and fully out. VERIFY(windows 0.62): the
-    // binding returns BOOL.
-    if !unsafe { GetSystemPowerStatus(&mut status) }.as_bool() {
+    // SAFETY: the struct is ours and fully out; the binding returns a
+    // Result (0.62's shape for the BOOL-returning status calls).
+    if unsafe { GetSystemPowerStatus(&mut status) }.is_err() {
         return Err(PlatformError::Io(std::io::Error::last_os_error()));
     }
     let battery = if status.BatteryFlag & BATTERY_FLAG_NO_BATTERY != 0 {

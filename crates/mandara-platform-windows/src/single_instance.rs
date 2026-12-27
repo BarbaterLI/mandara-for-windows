@@ -14,8 +14,8 @@
 
 use mandara_platform::process::InstanceGuard;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{BOOL, CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZE};
+use windows::Win32::Foundation::{BOOL, CloseHandle, HANDLE};
+use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, WAIT_ABANDONED, WAIT_OBJECT_0, SYNCHRONIZE};
 
 use crate::ffi;
 
@@ -52,10 +52,11 @@ impl InstanceGuard for SingleInstance {
     fn is_primary(&self) -> bool {
         // An abandoned mutex (a crashed previous instance) surfaces as
         // WAIT_ABANDONED, which is still ownership: the shell takes over.
-        // `VERIFY(windows 0.62)`: WaitForSingleObject yields WAIT_EVENT.
+        // The binding returns a WAIT_EVENT (0.62's shape), comparable to
+        // the WAIT_* constants of the same type.
         // SAFETY: a valid mutex handle we own.
         let waited = unsafe { WaitForSingleObject(self.handle, 0) };
-        matches!(waited, Ok(WAIT_OBJECT_0) | Ok(WAIT_ABANDONED))
+        waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED
     }
 }
 

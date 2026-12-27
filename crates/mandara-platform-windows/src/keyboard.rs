@@ -68,13 +68,14 @@ fn layout_name(hkl: HKL) -> String {
     // LANGID is the LCID).
     let lcid = u32::from(hkl.0 as u16);
     // SAFETY: the sizing call takes a null buffer.
-    let needed = unsafe { GetLocaleInfoW(lcid, LOCALE_SLANGUAGE, None, 0) };
+    let needed = unsafe { GetLocaleInfoW(lcid, LOCALE_SLANGUAGE, None) };
     if needed <= 0 {
         return format!("layout {lcid:04x}");
     }
     let mut buffer = vec![0u16; needed as usize];
-    // SAFETY: the buffer is sized by the probe; the count includes the null.
-    let got = unsafe { GetLocaleInfoW(lcid, LOCALE_SLANGUAGE, Some(buffer.as_mut_ptr()), buffer.len() as i32) };
+    // SAFETY: the buffer is sized by the probe; the binding takes the
+    // slice (its length is the count) and writes its null inside it.
+    let got = unsafe { GetLocaleInfoW(lcid, LOCALE_SLANGUAGE, Some(&mut buffer)) };
     if got <= 0 {
         return format!("layout {lcid:04x}");
     }

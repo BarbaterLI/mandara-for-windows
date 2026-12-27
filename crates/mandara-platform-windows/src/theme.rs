@@ -60,6 +60,9 @@ fn personalize_dword(name: &str) -> Option<u32> {
         );
         drop(owned_value);
         let _ = windows::Win32::System::Registry::RegCloseKey(opened);
-        read.ok().map(|_| data)
+        match read {
+            Ok(_) => Some(data),
+            Err(_) => None,
+        }
     }
 }

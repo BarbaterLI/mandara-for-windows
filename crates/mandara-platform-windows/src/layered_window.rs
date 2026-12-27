@@ -57,8 +57,9 @@ impl SoftwareLayeredCanvas {
     pub fn new(hwnd: HWND, width: i32, height: i32) -> Result<Self> {
         // SAFETY: a borrowed screen DC, returned below.
         let screen = unsafe { GetDC(None) };
-        // SAFETY: any DC can host a DIB section.
-        let dc = unsafe { CreateCompatibleDC(Some(screen)) }.map_err(ffi::err)?;
+        // SAFETY: any DC can host a DIB section; the binding returns the
+        // handle plainly.
+        let dc = unsafe { CreateCompatibleDC(Some(screen)) };
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -76,9 +77,9 @@ impl SoftwareLayeredCanvas {
         let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
         // SAFETY: the info struct is initialized; the bits pointer is ours.
         let bitmap = unsafe { CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) }.map_err(ffi::err)?;
-        // SAFETY: the DC and bitmap are owned by us; the previous object
-        // is restored on drop.
-        let previous = unsafe { SelectObject(dc, bitmap.into()) }.map_err(ffi::err)?;
+        // SAFETY: the DC and bitmap are owned by us; the binding returns
+        // the replaced object plainly, and it is restored on drop.
+        let previous = unsafe { SelectObject(dc, bitmap.into()) };
         // SAFETY: the screen DC was borrowed and is returned here.
         unsafe { ReleaseDC(None, screen) };
         Ok(Self { hwnd, dc, bitmap, previous, bits: bits as *mut u8, width, height })
@@ -152,8 +153,8 @@ impl Drop for SoftwareLayeredCanvas {
         // the bitmap — the ownership order GDI requires.
         unsafe {
             let _ = SelectObject(self.dc, self.previous);
-            DeleteDC(self.dc);
-            DeleteObject(self.bitmap);
+            let _ = DeleteDC(self.dc);
+            let _ = DeleteObject(self.bitmap.into());
         }
     }
 }

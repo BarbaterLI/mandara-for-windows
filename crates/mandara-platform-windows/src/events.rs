@@ -210,9 +210,9 @@ fn setup_window() -> Result<(HWND, *mut Inner, bool, bool)> {
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, inner as isize) };
     // SAFETY: the window handle is valid; the session scope is this
     // session's notifications only. VERIFY(windows 0.62): returns BOOL.
-    let session_registered = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.as_bool();
+    let session_registered = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.is_ok();
     // SAFETY: as above. VERIFY(windows 0.62): returns BOOL.
-    let clipboard_registered = unsafe { AddClipboardFormatListener(hwnd) }.as_bool();
+    let clipboard_registered = unsafe { AddClipboardFormatListener(hwnd) }.is_ok();
     // SAFETY: a null-terminated literal name; the id is a plain value.
     APPBAR_CALLBACK.store(unsafe { RegisterWindowMessageW(w!("Mandara::AppBarNotify")) }, Ordering::SeqCst);
     Ok((hwnd, inner, session_registered, clipboard_registered))
@@ -324,7 +324,7 @@ unsafe fn inner_of(hwnd: HWND) -> Option<&'static Inner> {
 fn fan_out<T: Copy>(hwnd: HWND, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>, event: T) {
     // SAFETY: called from the pump thread while the window is alive.
     let Some(inner) = (unsafe { inner_of(hwnd) }) else { return };
-    let Ok(subscribers) = slot(inner).lock() else { return };
+    let Ok(mut subscribers) = slot(inner).lock() else { return };
     let mut index = 0;
     while index < subscribers.len() {
         if subscribers[index].send(event).is_ok() {

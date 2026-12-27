@@ -55,7 +55,7 @@ jobs:
             echo "$TITLE"
             echo
             echo '```text'
-            tail -n 120 check.log
+            tail -n 400 check.log
             echo '```'
           } > body.md
           if [ "${{ job.status }}" = "failure" ]; then
@@ -101,7 +101,7 @@ jobs:
             echo "$TITLE"
             echo
             echo '```text'
-            tail -n 200 linux.log
+            tail -n 400 linux.log
             echo '```'
           } > body.md
           if [ "${{ job.status }}" = "failure" ]; then

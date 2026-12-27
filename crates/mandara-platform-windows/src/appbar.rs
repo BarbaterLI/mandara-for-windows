@@ -26,7 +26,7 @@ use std::sync::mpsc::Receiver;
 
 use mandara_platform::surface::Edge;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Shell::{
     ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETAUTOHIDEBAR, ABM_SETPOS, ABN_FULLSCREENAPP, ABN_STATECHANGE, ABN_WINDOWARRANGE, ABE_BOTTOM, ABE_LEFT,
     ABE_RIGHT, ABE_TOP, APPBARDATA, SHAppBarMessage,
@@ -75,17 +75,17 @@ impl AppBar {
             uCallbackMessage: callback,
             uEdge: abe(edge),
             rc: strip(monitor, edge, thickness),
-            lParam: 0,
+            lParam: LPARAM(0),
         };
         // SAFETY: the APPBARDATA is fully initialized and outlives the call.
         if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
             return Err(PlatformError::Io(std::io::Error::other("the desktop did not accept a new AppBar registration")));
         }
         if autohide {
-            data.lParam = 1;
+            data.lParam = LPARAM(1);
             // SAFETY: as above; failure leaves a plain reservation.
             let _ = unsafe { SHAppBarMessage(ABM_SETAUTOHIDEBAR, &mut data) };
-            data.lParam = 0;
+            data.lParam = LPARAM(0);
         }
         // SAFETY: as above.
         unsafe {
