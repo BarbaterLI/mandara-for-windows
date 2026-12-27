@@ -4,7 +4,8 @@
 
 use mandara_platform::PlatformError;
 use windows::core::{Error, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HWND, WINDOW_LONG_PTR_INDEX};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::WINDOW_LONG_PTR_INDEX;
 
 /// Converts a `windows` crate error into the platform error type.
 pub(crate) fn err(error: Error) -> PlatformError {

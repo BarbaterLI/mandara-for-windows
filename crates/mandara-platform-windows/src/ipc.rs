@@ -20,14 +20,14 @@ use std::io;
 use mandara_platform::process::{IpcListener, IpcStream, PeerInfo};
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE};
-use windows::Win32::Security::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertSidToStringSidW, GetTokenInformation, OpenProcessToken, TokenUser, TOKEN_QUERY,
-    TOKEN_USER, SECURITY_ATTRIBUTES,
-};
+use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER, SECURITY_ATTRIBUTES};
+use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW};
+use windows::Win32::System::Threading::OpenProcessToken;
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, OPEN_EXISTING, FILE_SHARE_MODE};
+use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId, WaitNamedPipeW, PIPE_ACCESS_DUPLEX, PIPE_READMODE_BYTE,
-    PIPE_TYPE_BYTE, PIPE_WAIT, PIPE_UNLIMITED_INSTANCES,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId, WaitNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
+    PIPE_WAIT, PIPE_UNLIMITED_INSTANCES,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
@@ -104,7 +104,7 @@ impl PipeListener {
         let mut attributes = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: sddl.0,
-            bInheritHandle: false,
+            bInheritHandle: false.into(),
         };
         let (owned, pcwname) = ffi::pcw(&self.name);
         // SAFETY: the attributes point at our own descriptor for the

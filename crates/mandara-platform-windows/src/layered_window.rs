@@ -124,11 +124,12 @@ impl CanvasHandle for SoftwareLayeredCanvas {
     }
 
     fn present(&mut self) -> Result<()> {
+        // The function's fields are u8; the AC_ constants are u32.
         let blend = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER,
+            BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
             SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA,
+            AlphaFormat: AC_SRC_ALPHA as u8,
         };
         let source = POINT { x: 0, y: 0 };
         let size = SIZE { cx: self.width, cy: self.height };
