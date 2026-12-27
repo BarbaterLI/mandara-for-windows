@@ -14,7 +14,7 @@
 //! against the Result-returning binding shapes.
 
 use mandara_platform::{PlatformError, Result};
-use windows::core::w;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, SendMessageTimeoutW, SetParent, SMTO_NORMAL};
 
@@ -30,8 +30,9 @@ const PROGMAN_TIMEOUT_MS: u32 = 2_000;
 
 /// Parents `surface` to the `WorkerW` behind the desktop icons.
 pub fn attach(surface: HWND) -> Result<()> {
-    // SAFETY: the class names are null-terminated literals.
-    let progman = unsafe { FindWindowW(Some(w!("Progman")), None) }.map_err(ffi::err)?;
+    // SAFETY: the class name is a null-terminated literal; the window
+    // name is a null pointer, the Param-PCWSTR idiom of the bindings.
+    let progman = unsafe { FindWindowW(w!("Progman"), PCWSTR::null()) }.map_err(ffi::err)?;
     let mut arranged = 0usize;
     // SAFETY: a window found by class; the out pointer is ours.
     let sent = unsafe {
@@ -49,10 +50,10 @@ pub fn attach(surface: HWND) -> Result<()> {
         return Err(PlatformError::Io(std::io::Error::other("the desktop did not answer the wallpaper-stack message")));
     }
     // SAFETY: as above.
-    let icons = unsafe { FindWindowExW(None, None, Some(w!("SHELLDLL_DefView")), None) }.map_err(ffi::err)?;
+    let icons = unsafe { FindWindowExW(None, None, w!("SHELLDLL_DefView"), PCWSTR::null()) }.map_err(ffi::err)?;
     // SAFETY: as above; the WorkerW after the icons' host is the layer
     // behind them.
-    let behind_icons = unsafe { FindWindowExW(None, Some(icons), Some(w!("WorkerW")), None) }
+    let behind_icons = unsafe { FindWindowExW(None, Some(icons), w!("WorkerW"), PCWSTR::null()) }
         .map_err(ffi::err)?;
     if behind_icons.is_invalid() {
         return Err(PlatformError::Unsupported(
@@ -60,6 +61,6 @@ pub fn attach(surface: HWND) -> Result<()> {
         ));
     }
     // SAFETY: both handles are the windows the walk just found.
-    unsafe { SetParent(surface, behind_icons) }.map_err(ffi::err)?;
+    unsafe { SetParent(surface, Some(behind_icons)) }.map_err(ffi::err)?;
     Ok(())
 }

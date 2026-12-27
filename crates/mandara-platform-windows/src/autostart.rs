@@ -12,7 +12,7 @@
 
 use mandara_platform::process::AutostartControl;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND};
+use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW,
     RegSetValueExW,
@@ -166,7 +166,7 @@ fn delete_run_value() -> Result<()> {
     match removed {
         Ok(()) => Ok(()),
         // Already gone: the state asked for.
-        Err(err) if err.win32_error() == Some(ERROR_FILE_NOT_FOUND) => Ok(()),
+        Err(err) if err.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
         Err(err) => Err(ffi::err(err)),
     }
 }

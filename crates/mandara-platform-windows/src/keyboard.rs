@@ -16,7 +16,8 @@
 use mandara_platform::keyboard::KeyboardLayout;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Globalization::{GetLocaleInfoW, LOCALE_SLANGUAGE};
-use windows::Win32::UI::Input::KeyboardAndMouse::{ActivateKeyboardLayout, GetKeyboardLayoutList, HKL};
+use crate::ffi;
+use windows::Win32::UI::Input::KeyboardAndMouse::{ActivateKeyboardLayout, GetKeyboardLayoutList, ACTIVATE_KEYBOARD_LAYOUT_FLAGS, HKL};
 
 impl mandara_platform::KeyboardLayoutsHost for crate::WindowsPlatform {
     fn keyboard_layouts(&self) -> Result<Vec<KeyboardLayout>> {
@@ -30,14 +31,14 @@ impl mandara_platform::KeyboardLayoutsHost for crate::WindowsPlatform {
 
 /// Every installed layout, in the system's order.
 pub fn layouts() -> Result<Vec<KeyboardLayout>> {
-    // SAFETY: the sizing call takes a null buffer.
-    let count = unsafe { GetKeyboardLayoutList(0, None) };
+    // SAFETY: the sizing call takes no buffer.
+    let count = unsafe { GetKeyboardLayoutList(None) };
     if count <= 0 {
         return Ok(Vec::new());
     }
-    let mut handles: Vec<HKL> = vec![HKL(0); count as usize];
-    // SAFETY: the buffer is sized by the count above.
-    let got = unsafe { GetKeyboardLayoutList(count, Some(handles.as_mut_ptr())) };
+    let mut handles: Vec<HKL> = vec![HKL(std::ptr::null_mut()); count as usize];
+    // SAFETY: the slice is sized by the count above.
+    let got = unsafe { GetKeyboardLayoutList(Some(&mut handles)) };
     if got <= 0 {
         return Err(PlatformError::Io(std::io::Error::last_os_error()));
     }
@@ -50,14 +51,11 @@ pub fn layouts() -> Result<Vec<KeyboardLayout>> {
 
 /// Makes `layout` the active one.
 pub fn activate(layout: &KeyboardLayout) -> Result<()> {
-    let hkl = HKL(layout.id as isize);
-    // SAFETY: the id came from a layout this module handed out.
-    // VERIFY(windows 0.62): the binding returns the previous layout (HKL)
-    // rather than a status; a zero result is the failure.
-    let previous = unsafe { ActivateKeyboardLayout(hkl, 0) };
-    if previous.0 == 0 {
-        return Err(PlatformError::Io(std::io::Error::last_os_error()));
-    }
+    // SAFETY: the id came from a layout this module handed out; the
+    // binding takes the HKL pointer newtype and the no-flag constants
+    // value.
+    let hkl = HKL(layout.id as *mut _);
+    unsafe { ActivateKeyboardLayout(hkl, ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.map_err(ffi::err)?;
     Ok(())
 }
 

@@ -115,7 +115,7 @@ impl MessageWindow {
             .map_err(|err| PlatformError::Io(std::io::Error::other(format!("spawning the events thread: {err}"))))?;
         let (hwnd, inner, session_registered, clipboard_registered) = done
             .recv_timeout(std::time::Duration::from_secs(EVENTS_READY_TIMEOUT_SECS))
-            .map_err(|_| PlatformError::Io(std::io::Error::other("the events window never came up")))?;
+            .map_err(|_| PlatformError::Io(std::io::Error::other("the events window never came up")))??;
         Ok(Self { hwnd, inner, thread: Some(spawned), session_registered, clipboard_registered })
     }
 
@@ -162,7 +162,7 @@ impl Drop for MessageWindow {
     fn drop(&mut self) {
         // SAFETY: the window is ours; the close is the pump thread's cue
         // to destroy it, post WM_QUIT and end.
-        let _ = unsafe { PostMessageW(self.hwnd, WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -339,8 +339,9 @@ fn fan_out<T: Copy>(hwnd: HWND, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::
 fn subscribe<T>(inner: &*mut Inner, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>) -> Result<Receiver<T>> {
     let (sender, receiver) = std::sync::mpsc::channel();
     // SAFETY: the pointer is valid for as long as the MessageWindow lives,
-    // and subscriptions only happen through it.
-    let inner = unsafe { &*inner };
+    // and subscriptions only happen through it. Two dereferences: the
+    // reference, then the raw pointer.
+    let inner = unsafe { &**inner };
     slot(inner)
         .lock()
         .map_err(|_| PlatformError::Io(std::io::Error::other("the events registry poisoned")))

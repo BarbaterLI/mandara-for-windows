@@ -96,7 +96,7 @@ impl PipeListener {
             return Err(PlatformError::Io(std::io::Error::other(format!("another Mandara instance answers on {name}"))));
         }
         drop(owned);
-        Ok(Self { name })
+        Ok(Self { name: name.to_owned() })
     }
 
     /// One pipe instance, ready for one client.
@@ -104,12 +104,14 @@ impl PipeListener {
         let sddl = user_scoped_sddl()?;
         let mut attributes = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: sddl.0 as *mut _,
+            lpSecurityDescriptor: sddl.0,
             bInheritHandle: windows::Win32::Foundation::BOOL(0),
         };
         let (owned, pcwname) = ffi::pcw(&self.name);
-        // SAFETY: security attributes point at our own descriptor; the
-        // name is null-terminated; every flag constant is a plain value.
+        // SAFETY: the attributes point at our own descriptor for the
+        // duration of the call; the name is null-terminated; the binding
+        // returns the handle plainly (0.62's shape) and a null one flags
+        // failure.
         let handle = unsafe {
             CreateNamedPipeW(
                 pcwname,
@@ -119,12 +121,14 @@ impl PipeListener {
                 IPC_BUFFER,
                 IPC_BUFFER,
                 0,
-                &mut attributes,
+                Some(&mut attributes as *const _),
             )
-        }
-        .map_err(ffi::err)?;
+        };
         drop(owned);
         drop(sddl);
+        if handle.is_invalid() {
+            return Err(PlatformError::Io(std::io::Error::last_os_error()));
+        }
         Ok(handle)
     }
 }
@@ -142,7 +146,7 @@ impl IpcListener for PipeListener {
         // creation and now: that is success, not failure.
         match connected {
             Ok(()) => {}
-            Err(err) if err.win32_error() == Some(ERROR_PIPE_CONNECTED) => {}
+            Err(err) if err.code() == ERROR_PIPE_CONNECTED.to_hresult() => {}
             Err(err) => {
                 // SAFETY: a valid handle.
                 let _ = unsafe { CloseHandle(handle) };
@@ -195,7 +199,7 @@ impl std::io::Read for PipeStream {
         match result {
             Ok(()) => Ok(read as usize),
             // The client hung up: a broken pipe is a clean EOF for a reader.
-            Err(err) if err.win32_error() == Some(ERROR_BROKEN_PIPE) => Ok(0),
+            Err(err) if err.code() == ERROR_BROKEN_PIPE.to_hresult() => Ok(0),
             Err(err) => Err(io::Error::other(format!("{err}"))),
         }
     }
@@ -216,7 +220,7 @@ impl std::io::Write for PipeStream {
         };
         match result {
             Ok(()) => Ok(written as usize),
-            Err(err) if err.win32_error() == Some(ERROR_BROKEN_PIPE) => Ok(0),
+            Err(err) if err.code() == ERROR_BROKEN_PIPE.to_hresult() => Ok(0),
             Err(err) => Err(io::Error::other(format!("{err}"))),
         }
     }
@@ -258,9 +262,9 @@ pub fn connect_named(name: &str) -> Result<PipeStream> {
         };
         match attempt {
             Ok(handle) => break handle,
-            Err(err) if err.win32_error() == Some(ERROR_PIPE_BUSY) => {
+            Err(err) if err.code() == ERROR_PIPE_BUSY.to_hresult() => {
                 // SAFETY: the name is null-terminated.
-                if unsafe { WaitNamedPipeW(pcwname, CONNECT_TIMEOUT_MS) }.is_err() {
+                if !unsafe { WaitNamedPipeW(pcwname, CONNECT_TIMEOUT_MS) }.as_bool() {
                     drop(owned);
                     return Err(ffi::err(err));
                 }
@@ -322,21 +326,21 @@ fn client_process_token(pid: u32) -> Result<HANDLE> {
     Ok(token)
 }
 
-/// The SID string of a token's user. `VERIFY(windows 0.62)`: the typed
-/// `GetTokenInformation` shape — first call sizes the buffer, second
-/// fills it.
+/// The SID string of a token's user: the sizing call probes, the second
+/// fills the buffer (an untyped `*mut c_void`), then the SID is converted
+/// and freed.
 fn token_user_sid_string(token: HANDLE) -> Result<String> {
     let mut needed = 0u32;
     // SAFETY: the sizing call with a null buffer and length zero is the
     // documented probing pattern.
-    let _ = unsafe { GetTokenInformation::<TOKEN_USER>(token, TokenUser, None, 0, &mut needed) };
+    let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut needed) };
     let mut buffer = vec![0u8; needed as usize];
     // SAFETY: the buffer is sized by the probe; the class is TOKEN_USER.
     unsafe {
-        GetTokenInformation::<TOKEN_USER>(
+        GetTokenInformation(
             token,
             TokenUser,
-            Some(buffer.as_mut_ptr() as *mut TOKEN_USER),
+            Some(buffer.as_mut_ptr() as *mut core::ffi::c_void),
             needed,
             &mut needed,
         )
@@ -348,8 +352,9 @@ fn token_user_sid_string(token: HANDLE) -> Result<String> {
     // SAFETY: the SID comes from the token information we just read.
     unsafe { ConvertSidToStringSidW(user.User.Sid, &mut string) }.map_err(ffi::err)?;
     let sid = unsafe { pwstr_to_string(string) };
-    // SAFETY: the returned string must be freed.
-    unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(string.0 as _))) };
+    // SAFETY: the returned string must be freed; its pointer converts to
+    // the LocalFree handle's own pointer newtype.
+    unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(string.0 as *mut _))) };
     Ok(sid)
 }
 
@@ -365,14 +370,16 @@ unsafe fn pwstr_to_string(ptr: windows::core::PWSTR) -> String {
     }
 }
 
-/// A LocalFree-owned SDDL security descriptor.
-struct Descriptor(PCWSTR, Vec<u16>);
+/// A LocalFree-owned SDDL security descriptor (the converter hands back a
+/// raw void pointer; the string's wide bytes are kept so the SDDL text
+/// outlives the call that parsed it).
+struct Descriptor(*mut core::ffi::c_void, Vec<u16>);
 
 impl Drop for Descriptor {
     fn drop(&mut self) {
         // SAFETY: the descriptor was allocated by the SDDL converter and
         // is owned by us.
-        let _ = unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0.0 as _))) };
+        let _ = unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0))) };
     }
 }
 
@@ -382,13 +389,11 @@ fn user_scoped_sddl() -> Result<Descriptor> {
     let sid = token_user_sid_string(current_process_token()?)?;
     let sddl = SDDL_TEMPLATE.replace("{access}", SDDL_USER_ACCESS).replace("<sid>", &sid);
     let (owned, text) = ffi::pcw(&sddl);
-    let mut descriptor = std::ptr::null_mut();
+    let mut descriptor: *mut core::ffi::c_void = std::ptr::null_mut();
     // SAFETY: the SDDL string is null-terminated; the out pointer is ours.
     unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SDDL_REVISION_1, &mut descriptor, None) }.map_err(ffi::err)?;
     drop(owned);
-    // Keep the string's storage alive for the descriptor's lifetime (the
-    // descriptor is self-contained; this is belt-and-braces).
-    Ok(Descriptor(PCWSTR(descriptor as _), sddl.encode_utf16().collect()))
+    Ok(Descriptor(descriptor, sddl.encode_utf16().collect()))
 }
 
 /// This process's own identity, for the client-side stream.

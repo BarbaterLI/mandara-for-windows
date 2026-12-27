@@ -8,6 +8,7 @@
 
 use mandara_platform::system::Appearance;
 use mandara_platform::Result;
+use windows::Win32::Foundation::ERROR_SUCCESS;
 
 /// The Personalize key's path under the current user.
 const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
@@ -60,9 +61,12 @@ fn personalize_dword(name: &str) -> Option<u32> {
         );
         drop(owned_value);
         let _ = windows::Win32::System::Registry::RegCloseKey(opened);
-        match read {
-            Ok(_) => Some(data),
-            Err(_) => None,
+        // The binding returns WIN32_ERROR itself (0.62's shape for this
+        // one); success is the zero code.
+        if read == ERROR_SUCCESS {
+            Some(data)
+        } else {
+            None
         }
     }
 }

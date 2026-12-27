@@ -14,8 +14,8 @@
 
 use mandara_platform::process::InstanceGuard;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{BOOL, CloseHandle, HANDLE};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, WAIT_ABANDONED, WAIT_OBJECT_0, SYNCHRONIZE};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, SYNCHRONIZE};
+use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, WAIT_ABANDONED, WAIT_OBJECT_0};
 
 use crate::ffi;
 
@@ -34,7 +34,7 @@ impl SingleInstance {
         let (owned, mutex) = ffi::pcw(&name(key));
         // SAFETY: the wide string outlives the call; a null name terminator
         // is part of HSTRING's invariants.
-        let existing = unsafe { OpenMutexW(SYNCHRONIZE, BOOL(0), mutex) };
+        let existing = unsafe { OpenMutexW(SYNCHRONIZE, false, mutex) };
         if let Ok(other) = existing {
             // SAFETY: a valid handle from OpenMutexW.
             let _ = unsafe { CloseHandle(other) };
@@ -42,7 +42,7 @@ impl SingleInstance {
         }
         // SAFETY: null security attributes, no initial ownership, a
         // null-terminated name.
-        let handle = unsafe { CreateMutexW(None, BOOL(0), mutex) }.map_err(ffi::err)?;
+        let handle = unsafe { CreateMutexW(None, false, mutex) }.map_err(ffi::err)?;
         drop(owned);
         Ok(Self { handle })
     }
