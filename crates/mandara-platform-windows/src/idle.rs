@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::UI::Input::KeyboardAndConsole::{GetLastInputInfo, LASTINPUTINFO};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
 /// How long since the last user input in this session.
 pub fn idle_for() -> Result<Duration> {

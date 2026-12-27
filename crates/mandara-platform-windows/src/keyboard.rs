@@ -16,7 +16,7 @@
 use mandara_platform::keyboard::KeyboardLayout;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Globalization::{GetLocaleInfoW, LOCALE_SLANGUAGE};
-use windows::Win32::UI::Input::KeyboardAndConsole::{ActivateKeyboardLayout, GetKeyboardLayoutList, HKL};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ActivateKeyboardLayout, GetKeyboardLayoutList, HKL};
 
 impl mandara_platform::KeyboardLayoutsHost for crate::WindowsPlatform {
     fn keyboard_layouts(&self) -> Result<Vec<KeyboardLayout>> {
