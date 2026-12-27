@@ -20,7 +20,7 @@ use std::io;
 use mandara_platform::process::{IpcListener, IpcStream, PeerInfo};
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER, SECURITY_ATTRIBUTES};
+use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW};
 use windows::Win32::System::Threading::OpenProcessToken;
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, OPEN_EXISTING, FILE_SHARE_MODE};
@@ -390,11 +390,11 @@ fn user_scoped_sddl() -> Result<Descriptor> {
     let sid = token_user_sid_string(current_process_token()?)?;
     let sddl = SDDL_TEMPLATE.replace("{access}", SDDL_USER_ACCESS).replace("<sid>", &sid);
     let (owned, text) = ffi::pcw(&sddl);
-    let mut descriptor: *mut core::ffi::c_void = std::ptr::null_mut();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // SAFETY: the SDDL string is null-terminated; the out pointer is ours.
     unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SDDL_REVISION_1, &mut descriptor, None) }.map_err(ffi::err)?;
     drop(owned);
-    Ok(Descriptor(descriptor, sddl.encode_utf16().collect()))
+    Ok(Descriptor(descriptor.0, sddl.encode_utf16().collect()))
 }
 
 /// This process's own identity, for the client-side stream.
