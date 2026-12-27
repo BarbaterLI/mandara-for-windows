@@ -29,7 +29,6 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
-use windows::Win32::UI::Shell::{ABN_FULLSCREENAPP, ABN_STATECHANGE, ABN_WINDOWARRANGE};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetWindowLongPtrW, GetMessageW, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SetWindowLongPtrW, GWLP_USERDATA, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_SETTINGCHANGE,
@@ -100,7 +99,7 @@ impl MessageWindow {
     /// carries why the window could not be created (no session, a class
     /// registration failure, the like).
     pub fn new() -> Result<Self> {
-        let (ready, mut done) = std::sync::mpsc::channel::<Result<(HWND, *mut Inner, bool, bool)>>();
+        let (ready, done) = std::sync::mpsc::channel::<Result<(HWND, *mut Inner, bool, bool)>>();
         let spawned = std::thread::Builder::new()
             .name("mandara-events".into())
             .spawn(move || {
@@ -117,7 +116,6 @@ impl MessageWindow {
         let (hwnd, inner, session_registered, clipboard_registered) = done
             .recv_timeout(std::time::Duration::from_secs(EVENTS_READY_TIMEOUT_SECS))
             .map_err(|_| PlatformError::Io(std::io::Error::other("the events window never came up")))?;
-        drop(&mut done);
         Ok(Self { hwnd, inner, thread: Some(spawned), session_registered, clipboard_registered })
     }
 
