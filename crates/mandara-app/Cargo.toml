@@ -46,11 +46,6 @@ default = ["alloc-system-tuned"]
 alloc-mimalloc = ["dep:mimalloc"]
 alloc-mimalloc-v2 = ["dep:mimalloc", "mimalloc/v2"]
 alloc-jemalloc = ["dep:tikv-jemallocator"]
-
-# The IPC transport's Windows side: the named pipe. The only Windows API
-# surface the app itself ever touches, through the platform crate's calls.
-[target.'cfg(windows)'.dependencies]
-mandara-platform-windows.workspace = true
 alloc-system = []
 alloc-system-tuned = []
 # Sandbox tests only (see mandara-services): trusts MANDARA_MOCK_RELEASE_KEYS.
@@ -58,6 +53,11 @@ mock-release = ["mandara-services/mock-release"]
 # Sandbox screenshots only (see mandara-services; also needs a debug build):
 # MANDARA_FAKE_SYSTEM_UPDATE replays recorded package-manager output.
 fake-system-update = ["mandara-services/fake-system-update"]
+
+# The IPC transport's Windows side: the named pipe. The only Windows API
+# surface the app itself ever touches, through the platform crate's calls.
+[target.'cfg(windows)'.dependencies]
+mandara-platform-windows.workspace = true
 
 # ── Distribution packages (built by the release workflow) ──────────────
 [package.metadata.deb]
