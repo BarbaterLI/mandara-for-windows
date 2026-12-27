@@ -24,6 +24,9 @@ mandara-studio.workspace = true
 mandara-greeter.workspace = true
 mandara-i18n.workspace = true
 mandara-install.workspace = true
+# The IPC transport's neutral contract (the pipe stream the Windows side
+# hands back); dependency-free, so it links everywhere.
+mandara-platform.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true
@@ -43,6 +46,11 @@ default = ["alloc-system-tuned"]
 alloc-mimalloc = ["dep:mimalloc"]
 alloc-mimalloc-v2 = ["dep:mimalloc", "mimalloc/v2"]
 alloc-jemalloc = ["dep:tikv-jemallocator"]
+
+# The IPC transport's Windows side: the named pipe. The only Windows API
+# surface the app itself ever touches, through the platform crate's calls.
+[target.'cfg(windows)'.dependencies]
+mandara-platform-windows.workspace = true
 alloc-system = []
 alloc-system-tuned = []
 # Sandbox tests only (see mandara-services): trusts MANDARA_MOCK_RELEASE_KEYS.

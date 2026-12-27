@@ -124,11 +124,20 @@ pub fn display_undo_file() -> PathBuf {
 }
 
 /// IPC socket path, `$XDG_RUNTIME_DIR/mandara.sock` (falls back to the cache
-/// dir when no runtime dir is available).
+/// dir when no runtime dir is available). On Windows there is no runtime
+/// dir: the cache dir's `mandara.sock` names the pipe (its file stem is
+/// the pipe's name; see `mandara-platform-windows::ipc`).
 pub fn ipc_socket() -> PathBuf {
-    match dirs::runtime_dir() {
-        Some(dir) => dir.join("mandara.sock"),
-        None => cache_dir().join("mandara.sock"),
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        match dirs::runtime_dir() {
+            Some(dir) => dir.join("mandara.sock"),
+            None => cache_dir().join("mandara.sock"),
+        }
+    }
+    #[cfg(windows)]
+    {
+        cache_dir().join("mandara.sock")
     }
 }
 

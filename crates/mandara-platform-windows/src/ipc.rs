@@ -49,6 +49,14 @@ pub fn pipe_name(key: &str) -> String {
     format!(r"\\.\pipe\mandara-{key}")
 }
 
+/// The pipe name an IPC socket path names on Windows: its file stem
+/// (`~/.cache/mandara.sock` → `\\.\pipe\mandara`; the studio's
+/// `mandara-studio.sock` → `\\.\pipe\mandara-studio`). The app keeps one
+/// path on both platforms and derives its endpoint from it here.
+pub fn pipe_name_from_path(path: &std::path::Path) -> Option<String> {
+    path.file_stem().map(|stem| format!(r"\\.\pipe\{}", stem.to_string_lossy()))
+}
+
 /// A listening endpoint. Accept is blocking; each accepted client gets
 /// its own pipe instance created on demand.
 pub struct PipeListener {
@@ -56,13 +64,19 @@ pub struct PipeListener {
 }
 
 impl PipeListener {
+    /// Creates the endpoint named `key`.
     pub fn create(key: &str) -> Result<Self> {
+        Self::create_named(&pipe_name(key))
+    }
+
+    /// Creates the endpoint with a full pipe name, refusing to start when
+    /// another instance answers on it.
+    pub fn create_named(name: &str) -> Result<Self> {
         // Another instance answering? Its pipe exists and answers; the
         // contract's takeover rule for stale sockets has no Windows twin
         // (pipes vanish with their owner), so an existing pipe simply
         // refuses to start here.
-        let name = pipe_name(key);
-        let (owned, pcwname) = ffi::pcw(&name);
+        let (owned, pcwname) = ffi::pcw(name);
         // SAFETY: the wide string outlives the call.
         let existing = unsafe {
             CreateFileW(
@@ -223,8 +237,12 @@ impl Drop for PipeStream {
 
 /// Connects as a client (the `mandara msg` side of the protocol).
 pub fn connect(key: &str) -> Result<PipeStream> {
-    let name = pipe_name(key);
-    let (owned, pcwname) = ffi::pcw(&name);
+    connect_named(&pipe_name(key))
+}
+
+/// Connects as a client to a full pipe name.
+pub fn connect_named(name: &str) -> Result<PipeStream> {
+    let (owned, pcwname) = ffi::pcw(name);
     // SAFETY: the name is null-terminated; no template file.
     let handle = loop {
         let attempt = unsafe {

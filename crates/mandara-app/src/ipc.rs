@@ -1,4 +1,8 @@
-//! IPC over a Unix socket at `$XDG_RUNTIME_DIR/mandara.sock`.
+//! IPC over a Unix socket at `$XDG_RUNTIME_DIR/mandara.sock` — over a
+//! named pipe on Windows (`\\.\pipe\<socket stem>`, user-scoped by its
+//! DACL and client-verified by process token; see
+//! `mandara-platform-windows::ipc`). The wire protocol is identical on
+//! both, so a client speaks to whichever the running shell owns.
 //!
 //! Protocol (one request per connection, newline-terminated JSON):
 //!
@@ -12,7 +16,9 @@
 //! socket is easy to drive from shell scripts (`socat`).
 
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::os::unix::fs::PermissionsExt as _;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::Arc;
@@ -23,6 +29,17 @@ use anyhow::{Context as _, Result, bail};
 use mandara_plugins::Asker;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+#[cfg(windows)]
+use mandara_platform::process::IpcStream;
+
+/// One accepted connection's transport: the socket's stream on Linux, the
+/// verified pipe stream on Windows (the trait object the platform hands
+/// back).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+type Connection = UnixStream;
+#[cfg(windows)]
+type Connection = Box<dyn IpcStream>;
 
 /// How long a client has, in total, to send its request line.
 const CLIENT_READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -200,9 +217,22 @@ impl Drop for Permit {
     }
 }
 
-/// Binds the socket, refusing to start if another instance answers on it and
-/// cleaning up a stale socket file otherwise.
+/// Binds the endpoint, refusing to start if another instance answers on it.
 pub fn serve(path: &Path) -> Result<async_channel::Receiver<Request>> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        serve_unix(path)
+    }
+    #[cfg(windows)]
+    {
+        serve_windows(path)
+    }
+}
+
+/// Binds the Unix socket, refusing to start if another instance answers
+/// on it and cleaning up a stale socket file otherwise.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn serve_unix(path: &Path) -> Result<async_channel::Receiver<Request>> {
     if path.exists() {
         if UnixStream::connect(path).is_ok() {
             return Err(crate::supervisor::NotTheInstance::AnotherInstance(path.to_path_buf()).into());
@@ -221,6 +251,28 @@ pub fn serve(path: &Path) -> Result<async_channel::Receiver<Request>> {
     Ok(rx)
 }
 
+/// Creates the named pipe. `create_named` probes it first, and its "another
+/// instance answers" refusal maps to the supervisor's own error so the
+/// second instance exits with the same code on both platforms (the pipe's
+/// DACL already limits who else could even answer).
+#[cfg(windows)]
+fn serve_windows(path: &Path) -> Result<async_channel::Receiver<Request>> {
+    let name = mandara_platform_windows::ipc::pipe_name_from_path(path)
+        .with_context(|| format!("the IPC endpoint {} has no pipe name", path.display()))?;
+    let listener = match mandara_platform_windows::ipc::PipeListener::create_named(&name) {
+        Ok(listener) => listener,
+        Err(err) if err.to_string().contains("another Mandara instance answers") => {
+            return Err(crate::supervisor::NotTheInstance::AnotherInstance(path.to_path_buf()).into());
+        }
+        Err(err) => return Err(err.into()),
+    };
+    let (tx, rx) = async_channel::bounded::<Request>(REQUEST_QUEUE);
+    let slots = Slots::new(MAX_CLIENTS);
+    std::thread::Builder::new().name("mandara-ipc".into()).spawn(move || accept_loop_windows(listener, &tx, &slots, LIMITS))?;
+    Ok(rx)
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn accept_loop(listener: &UnixListener, tx: &async_channel::Sender<Request>, slots: &Slots, limits: Limits) {
     for stream in listener.incoming() {
         let stream = match stream {
@@ -232,47 +284,107 @@ fn accept_loop(listener: &UnixListener, tx: &async_channel::Sender<Request>, slo
                 continue;
             }
         };
-        let Some(permit) = slots.acquire() else {
-            refuse(stream, "too many requests at once");
-            continue;
-        };
-        let tx = tx.clone();
-        let spawned = std::thread::Builder::new().name("mandara-ipc-client".into()).stack_size(CLIENT_THREAD_STACK).spawn(move || {
-            let _permit = permit;
-            if let Err(err) = handle_client(stream, &tx, limits) {
-                tracing::debug!("ipc client error: {err:#}");
+        serve_connection(stream, tx, slots, limits);
+    }
+}
+
+/// The pipe's accept loop: one blocking accept per client, a fresh pipe
+/// instance each time.
+#[cfg(windows)]
+fn accept_loop_windows(listener: mandara_platform_windows::ipc::PipeListener, tx: &async_channel::Sender<Request>, slots: &Slots, limits: Limits) {
+    loop {
+        let stream = match listener.accept() {
+            Ok(stream) => stream,
+            Err(err) => {
+                // A refused client or a transient failure: retrying at once
+                // would spin.
+                tracing::warn!("ipc accept failed: {err}");
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
             }
-        });
-        if let Err(err) = spawned {
-            tracing::warn!("ipc: could not start a client thread: {err}");
+        };
+        serve_connection(stream, tx, slots, limits);
+    }
+}
+
+/// Takes one accepted connection: a slot for it, a thread for it, the
+/// shared queue for its request.
+fn serve_connection(stream: Connection, tx: &async_channel::Sender<Request>, slots: &Slots, limits: Limits) {
+    let Some(permit) = slots.acquire() else {
+        refuse(stream, "too many requests at once");
+        return;
+    };
+    let tx = tx.clone();
+    let spawned = std::thread::Builder::new().name("mandara-ipc-client".into()).stack_size(CLIENT_THREAD_STACK).spawn(move || {
+        let _permit = permit;
+        if let Err(err) = handle_client(stream, &tx, limits) {
+            tracing::debug!("ipc client error: {err:#}");
         }
+    });
+    if let Err(err) = spawned {
+        tracing::warn!("ipc: could not start a client thread: {err}");
     }
 }
 
 /// Answers a connection that gets no thread. The error is a few bytes into
 /// an empty socket buffer, so the short write timeout is never reached by a
-/// well-behaved client and bounds a hostile one.
-fn refuse(mut stream: UnixStream, reason: &str) {
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+/// well-behaved client and bounds a hostile one (a byte-mode pipe has no
+/// write deadline: the reply is a few bytes and the DACL limited the peer).
+fn refuse(mut stream: Connection, reason: &str) {
+    set_write_deadline(&mut stream, Duration::from_secs(1));
     if let Ok(mut out) = serde_json::to_vec(&WireResponse::err(reason)) {
         out.push(b'\n');
         let _ = stream.write_all(&out);
     }
 }
 
+/// Bounds one write, where the transport has a deadline.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn set_write_deadline(stream: &mut Connection, deadline: Duration) {
+    let _ = stream.set_write_timeout(Some(deadline));
+}
+
+/// Pipes in byte mode have no deadlines of their own.
+#[cfg(windows)]
+fn set_write_deadline(_stream: &mut Connection, _deadline: Duration) {}
+
 /// Reads one `\n`-terminated line of at most `max` bytes (without the
 /// newline), giving the whole read `budget` rather than each `read` call, so
 /// a client that drips bytes cannot hold the connection. End of input also
 /// ends the line.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn read_line_bounded(stream: &UnixStream, max: usize, budget: Duration) -> Result<String> {
-    let deadline = Instant::now() + budget;
+    let mut deadline = |left: Duration| stream.set_read_timeout(Some(left));
+    read_line_bounded_impl(stream, max, budget, &mut deadline)
+}
+
+/// The pipe's line read: the same loop without the per-read deadline
+/// (byte-mode pipes have none). The total budget is still enforced between
+/// reads, so a dripping client is cut off; a silent one holds one of
+/// [`MAX_CLIENTS`] threads until it disconnects, and the pipe's DACL has
+/// already limited who may connect.
+#[cfg(windows)]
+fn read_line_bounded(stream: &Connection, max: usize, budget: Duration) -> Result<String> {
+    let mut no_deadline = |_left: Duration| Ok(());
+    read_line_bounded_impl(stream, max, budget, &mut no_deadline)
+}
+
+/// The line-reading loop both transports share, with each read's deadline
+/// applied through `deadline`.
+fn read_line_bounded_impl<R: Read + ?Sized>(
+    stream: &R,
+    max: usize,
+    budget: Duration,
+    deadline: &mut dyn FnMut(Duration) -> std::io::Result<()>,
+) -> Result<String> {
+    let deadline_at = Instant::now() + budget;
     // Requests are a few words; `fill_buf` re-fills for longer lines, so a
     // small buffer avoids an 8 KiB allocation on every connection.
     let mut reader = BufReader::with_capacity(1024, stream);
     let mut line = Vec::new();
     loop {
-        let left = deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()).context("timed out waiting for the request")?;
-        stream.set_read_timeout(Some(left))?;
+        let left = deadline_at.checked_duration_since(Instant::now()).filter(|left| !left.is_zero()).context("timed out waiting for the request")?;
+        deadline(left)?;
         let chunk = match reader.fill_buf() {
             Ok(chunk) => chunk,
             Err(err) if matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => bail!("timed out waiting for the request"),
@@ -344,8 +456,8 @@ fn wait_reply(rx: &async_channel::Receiver<WireResponse>, asker: &Asker, timeout
     })
 }
 
-fn handle_client(stream: UnixStream, tx: &async_channel::Sender<Request>, limits: Limits) -> Result<()> {
-    stream.set_write_timeout(Some(CLIENT_WRITE_TIMEOUT))?;
+fn handle_client(mut stream: Connection, tx: &async_channel::Sender<Request>, limits: Limits) -> Result<()> {
+    set_write_deadline(&mut stream, CLIENT_WRITE_TIMEOUT);
     let response = match read_line_bounded(&stream, limits.max_request, limits.read) {
         Err(err) => WireResponse::err(format!("{err:#}")),
         Ok(line) => match parse_request(&line) {
@@ -372,6 +484,19 @@ fn handle_client(stream: UnixStream, tx: &async_channel::Sender<Request>, limits
 
 /// Client side: sends `args`, returns the decoded response.
 pub fn send(path: &Path, args: &[String]) -> Result<WireResponse> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        send_unix(path, args)
+    }
+    #[cfg(windows)]
+    {
+        send_windows(path, args)
+    }
+}
+
+/// Client side over the Unix socket.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn send_unix(path: &Path, args: &[String]) -> Result<WireResponse> {
     let mut stream =
         UnixStream::connect(path).with_context(|| {
         format!("is Mandara running? could not connect to {}", path.display())
@@ -385,7 +510,25 @@ pub fn send(path: &Path, args: &[String]) -> Result<WireResponse> {
     serde_json::from_slice(buf.trim_ascii()).context("invalid response from shell")
 }
 
-#[cfg(test)]
+/// Client side over the pipe. The read to the end waits for the shell to
+/// answer and close: no read deadline exists in byte mode, so a hung shell
+/// holds the client (its own reply budget is the shell's to honour — the
+/// watchdog path through the supervisor carries the liveness side).
+#[cfg(windows)]
+fn send_windows(path: &Path, args: &[String]) -> Result<WireResponse> {
+    let name = mandara_platform_windows::ipc::pipe_name_from_path(path)
+        .with_context(|| format!("is Mandara running? could not connect to {}", path.display()))?;
+    let mut stream = mandara_platform_windows::ipc::connect_named(&name)
+        .with_context(|| format!("is Mandara running? could not connect to {name}"))?;
+    let mut request = serde_json::to_vec(&WireRequestRef { args })?;
+    request.push(b'\n');
+    stream.write_all(&request)?;
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf)?;
+    serde_json::from_slice(buf.trim_ascii()).context("invalid response from shell")
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
     use serde_json::json;
