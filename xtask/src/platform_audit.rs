@@ -49,8 +49,9 @@ const WINDOWS_CRATE: &str = "mandara-platform-windows";
 /// matches).
 const WINDOWS_MARKERS: &[&str] = &["windows::Win32", "windows::core", "windows_core", "Win32::Foundation", "Win32::System", "Win32::UI", "Win32::Graphics", "Win32::Storage", "Win32::Security"];
 
-/// Dependency names that bring Win32 in.
-const WINDOWS_DEPS: &[&str] = &["windows = {", "windows-sys", "windows-core"];
+/// Dependency names that bring Win32 in, matched as line-leading crate
+/// names followed by an equals sign.
+const WINDOWS_DEPS: &[&str] = &["windows", "windows-sys", "windows-core", "windows-strings", "windows-registry"];
 
 /// The implicit gates the port replaced with explicit ones.
 const IMPLICIT_GATES: &[&str] = &[
@@ -111,7 +112,13 @@ pub fn audit_at(root: &Path) -> Audit {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        if WINDOWS_DEPS.iter().any(|m| text.contains(m)) {
+        // A dependency is a line naming the crate and an equals sign, so a
+        // comment mentioning "windows-sys" is not a dependency.
+        let declares_windows = text.lines().any(|line| WINDOWS_DEPS.iter().any(|name| {
+            let line = line.trim_start();
+            line.starts_with(name) && line[name.len()..].trim_start().starts_with('=')
+        }));
+        if declares_windows {
             audit.windows_surface.push(Violation { file, reason: "windows-crate dependency outside mandara-platform-windows".into() });
         }
     }
@@ -164,6 +171,15 @@ mod tests {
         let file = root.join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
+    }
+
+    #[test]
+    fn a_comment_mentioning_a_windows_crate_is_not_a_dependency() {
+        let root = tree();
+        write(&root, "crates/app/Cargo.toml", "# beside it (windows-sys on Windows)\nskwird-client = \"0.4.0\"\n");
+        let audit = audit_at(&root);
+        assert!(audit.windows_surface.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
