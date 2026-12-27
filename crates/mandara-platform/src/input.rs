@@ -119,9 +119,9 @@ mod tests {
         model.register(rect(0, 0, 100, 0));
         model.register(rect(-5, -5, 3, 3));
         assert!(model.commit());
-        // Nothing registerable: the region is empty rather than absent,
-        // because the previous frame had one (a disappearing panel).
-        assert_eq!(model.committed(), Some(&[][..]));
+        // The zero-width and zero-height rects are dropped; the valid one
+        // is the region.
+        assert_eq!(model.committed(), Some(&[rect(-5, -5, 3, 3)][..]));
     }
 
     #[test]
@@ -156,6 +156,11 @@ mod tests {
         let mut model = RegionModel::new();
         model.register(rect(0, 0, 10, 10));
         assert_eq!(model.take_changed_region(), Some(vec![rect(0, 0, 10, 10)]));
+        // With nothing registered the next commit reports the region
+        // clearing to empty — click-through everywhere — which is a real
+        // change, not the absence of one.
+        assert_eq!(model.take_changed_region(), Some(Vec::new()));
+        // And a steady empty frame is not a change.
         assert_eq!(model.take_changed_region(), None);
     }
 }
