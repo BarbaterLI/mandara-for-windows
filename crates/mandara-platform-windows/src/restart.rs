@@ -6,7 +6,7 @@
 //! after installing an update — the platform's own mechanism, so nothing
 //! of Mandara's watches for its own death.
 //!
-The binding lives in `Win32::System::Recovery` (the RestartManager
+//! The binding lives in `Win32::System::Recovery` (the RestartManager
 //! module holds only the Rm* session calls).
 
 use mandara_platform::Result;
