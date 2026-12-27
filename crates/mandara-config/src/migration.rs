@@ -52,7 +52,8 @@ pub fn import_from_linux(source: &Path, config_dir: &Path) -> anyhow::Result<Imp
     let text = std::fs::read_to_string(source).with_context(|| format!("reading {}", source.display()))?;
     let mut parsed: toml::Value = toml::from_str(&text).with_context(|| format!("parsing {} as TOML", source.display()))?;
     let mut report = ImportReport { imported_as: None, linux_paths: Vec::new() };
-    walk_table(parsed.as_table_mut(), &mut String::new(), &mut report.linux_paths);
+    // A parsed TOML document is always a table at its root.
+    walk_table(parsed.as_table_mut().expect("a TOML document is a table"), &mut String::new(), &mut report.linux_paths);
 
     std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
     let primary = config_dir.join(PRIMARY_NAME);
@@ -73,9 +74,12 @@ fn walk_table(table: &mut toml::map::Map<String, toml::Value>, prefix: &mut Stri
         prefix.push_str(key);
         match value {
             toml::Value::String(text) => {
-                if let Some(rewritten) = linux_path(text) {
-                    *value = toml::Value::String(rewritten.clone());
-                    findings.push(Finding { key: prefix.clone(), value: text.clone() });
+                // The original is taken before the write so the match's
+                // borrow of the slot ends before it is assigned.
+                let original = text.clone();
+                if let Some(rewritten) = linux_path(&original) {
+                    *value = toml::Value::String(rewritten);
+                    findings.push(Finding { key: prefix.clone(), value: original });
                 }
             }
             toml::Value::Table(inner) => walk_table(inner, prefix, findings),
@@ -94,9 +98,10 @@ fn walk_array(items: &mut [toml::Value], prefix: &mut String, findings: &mut Vec
         prefix.push(']');
         match item {
             toml::Value::String(text) => {
-                if let Some(rewritten) = linux_path(text) {
-                    *item = toml::Value::String(rewritten.clone());
-                    findings.push(Finding { key: prefix.clone(), value: text.clone() });
+                let original = text.clone();
+                if let Some(rewritten) = linux_path(&original) {
+                    *item = toml::Value::String(rewritten);
+                    findings.push(Finding { key: prefix.clone(), value: original });
                 }
             }
             toml::Value::Table(inner) => walk_table(inner, prefix, findings),
