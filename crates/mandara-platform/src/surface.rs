@@ -11,6 +11,8 @@
 //! icons. This module states that contract so callers can address either
 //! platform through it.
 
+use crate::Result;
+
 /// Integer surface-local rectangle, in logical pixels. Compositors work in
 /// integer surface-local coordinates, and so does Windows hit-testing
 /// (physical pixels scaled by the DPI factor at the window).
