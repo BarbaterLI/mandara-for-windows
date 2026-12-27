@@ -1,0 +1,111 @@
+# The Windows port's own checks (branch windows-port only; upstream's ci.yml
+# and release.yml are untouched on main).
+#
+# What this buys the port: a Windows runner for the compile verification
+# the sandbox can never do (no toolchain, no Windows), and a Linux runner
+# for the contracts crate's tests and the platform-audit — the same
+# commands the verification document asks a toolchain machine to run.
+#
+# Reporting: on failure the log tail lands as an issue (public API readable
+# from the sandbox); on success as a commit comment (the audit's backlog
+# listing included). That closes the loop for iterating the
+# VERIFY(windows 0.62) notes without local access to either platform.
+
+name: windows-port
+
+on:
+  push:
+    branches: [windows-port]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  windows:
+    name: cargo check: mandara-platform-windows (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: cargo check -p mandara-platform-windows --all-targets
+        shell: pwsh
+        run: |
+          cargo check -p mandara-platform-windows --all-targets *>&1 | Tee-Object -FilePath check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Report
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          if [ "${{ job.status }}" = "failure" ]; then
+            TITLE="windows-port: cargo check FAILED @ $SHORT"
+          else
+            TITLE="windows-port: cargo check passed @ $SHORT"
+          fi
+          {
+            echo "$TITLE"
+            echo
+            echo '```text'
+            tail -n 120 check.log
+            echo '```'
+          } > body.md
+          if [ "${{ job.status }}" = "failure" ]; then
+            gh issue create --title "$TITLE" --body-file body.md
+          else
+            gh api --method POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body="$(cat body.md)" || true
+          fi
+
+  linux:
+    name: contracts, tests and the platform audit (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: cargo check / test / audit
+        run: |
+          set -o pipefail
+          {
+            set -e
+            cargo check -p mandara-platform --all-targets
+            cargo test -p mandara-platform
+            cargo check -p mandara-platform-windows --all-targets
+            cargo check -p xtask
+            cargo run -q -p xtask -- platform-audit
+          } 2>&1 | tee linux.log
+      - name: Report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          if [ "${{ job.status }}" = "failure" ]; then
+            TITLE="windows-port: linux checks FAILED @ $SHORT"
+          else
+            TITLE="windows-port: linux checks passed @ $SHORT"
+          fi
+          {
+            echo "$TITLE"
+            echo
+            echo '```text'
+            tail -n 200 linux.log
+            echo '```'
+          } > body.md
+          if [ "${{ job.status }}" = "failure" ]; then
+            gh issue create --title "$TITLE" --body-file body.md
+          else
+            gh api --method POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body="$(cat body.md)" || true
+          fi

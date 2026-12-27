@@ -41,6 +41,7 @@ fn main() {
 mod probe {
     use std::time::{Duration, Instant};
 
+    use mandara_platform::canvas::CanvasHandle as _;
     use mandara_platform_windows::click_through;
     use mandara_platform_windows::layered_window::{SoftwareLayeredCanvas, keep_on_top};
     use mandara_platform_windows::probe_window::ProbeWindow;
