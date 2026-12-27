@@ -48,6 +48,7 @@ pub mod keyboard;
 pub mod layered_window;
 pub mod paths;
 pub mod power;
+pub mod probe_window;
 pub mod restart;
 pub mod single_instance;
 pub mod theme;
