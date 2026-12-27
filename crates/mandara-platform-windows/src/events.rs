@@ -102,7 +102,7 @@ impl MessageWindow {
         // Isizes across the channel: the raw pointers and handle are not Send,
         // but their addresses are, and the pumping thread hands ownership of
         // all three to this one on completion.
-        let (ready, done) = std::sync::mpsc::channel::<Result<(isize, usize, bool, bool), PlatformError>>();
+        let (ready, done) = std::sync::mpsc::channel::<Result<(isize, usize, bool, bool)>>();
         let spawned = std::thread::Builder::new()
             .name("mandara-events".into())
             .spawn(move || {
