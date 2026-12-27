@@ -7,10 +7,11 @@
 //! Linux reserves the bar's strip through the layer surface's exclusive
 //! zone at creation; Windows maximized windows read the AppBar list, so
 //! the reservation is a live registration with the shell instead. The
-//! system notifies the AppBar of changes (another bar appeared, the
-//! resolution changed) by posting its callback message; the
-//! message-only window here forwards those to a channel the caller
-//! re-reserves from.
+//! system posts `ABN_*` notifications to the callback message the
+//! registration names; [`crate::events::MessageWindow`] owns that window
+//! (and its pump — a callback window without a pumping thread never hears
+//! anything, which is why the AppBar takes the events window as a
+//! parameter rather than creating one of its own).
 //!
 //! Rectangles are physical screen pixels, as the AppBar API works in
 //! them; the window layer converts (DPI factor) when it wires per-monitor
@@ -21,25 +22,20 @@
 //! `gpui_windows`' own calls; the `SetWindowLongPtrW` return is an
 //! `isize` there.
 
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
 use mandara_platform::surface::Edge;
 use mandara_platform::{PlatformError, Result};
-use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Shell::{
     ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETAUTOHIDEBAR, ABM_SETPOS, ABN_FULLSCREENAPP, ABN_STATECHANGE, ABN_WINDOWARRANGE, ABE_BOTTOM, ABE_LEFT,
     ABE_RIGHT, ABE_TOP, APPBARDATA, SHAppBarMessage,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetSystemMetrics, GetWindowLongPtrW, RegisterClassW, SetWindowLongPtrW, GWLP_USERDATA, SM_CXSCREEN,
-    SM_CYSCREEN, WM_APP, WNDCLASSW, WINDOW_EX_STYLE, WINDOW_STYLE,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WM_APP};
 
 /// An AppBar change the system reports; respond by re-querying and
 /// re-setting the position.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppBarNotification {
     /// The taskbar or another bar changed.
     State,
@@ -49,9 +45,17 @@ pub enum AppBarNotification {
     Arrange,
 }
 
-/// A live AppBar registration. Dropping it removes the reservation. The
-/// notification sender lives in the message window's user data and is
-/// taken back on drop.
+/// Maps an AppBar callback's wParam to its notification.
+pub fn notification_from(code: u32) -> Option<AppBarNotification> {
+    Some(match code {
+        ABN_STATECHANGE => AppBarNotification::State,
+        ABN_FULLSCREENAPP => AppBarNotification::FullScreenApp,
+        ABN_WINDOWARRANGE => AppBarNotification::Arrange,
+        _ => return None,
+    })
+}
+
+/// A live AppBar registration. Dropping it removes the reservation.
 pub struct AppBar {
     data: APPBARDATA,
 }
@@ -60,38 +64,21 @@ impl AppBar {
     /// Reserves `thickness` pixels along `edge` of `monitor` (a physical
     /// rect), auto-hiding when asked (falling back to a plain reservation
     /// when the edge's auto-hide slot is taken — the system allows one
-    /// auto-hide AppBar per edge). Returns the live registration and its
-    /// notification channel.
-    pub fn reserve(monitor: RECT, edge: Edge, thickness: i32, autohide: bool) -> Result<(Self, Receiver<AppBarNotification>)> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let notifications = Box::into_raw(Box::new(tx));
-        let hwnd = match create_message_window(notifications) {
-            Ok(hwnd) => hwnd,
-            Err(err) => {
-                // SAFETY: the box was created for the window and is ours.
-                drop(unsafe { Box::from_raw(notifications) });
-                return Err(err);
-            }
-        };
+    /// auto-hide AppBar per edge). `notify` is the events window that
+    /// receives the `ABN_*` callbacks on `callback` (see
+    /// [`crate::events::MessageWindow`]); the notifications arrive on the
+    /// channel it hands back through `subscribe_appbar`.
+    pub fn reserve(monitor: RECT, edge: Edge, thickness: i32, autohide: bool, notify: HWND, callback: u32) -> Result<Self> {
         let mut data = APPBARDATA {
             cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-            hwnd,
-            uCallbackMessage: WM_APP,
+            hwnd: notify,
+            uCallbackMessage: callback,
             uEdge: abe(edge),
             rc: strip(monitor, edge, thickness),
             lParam: 0,
         };
         // SAFETY: the APPBARDATA is fully initialized and outlives the call.
         if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
-            // SAFETY: the window was created by this function; the
-            // notification box goes with it.
-            unsafe {
-                let sender = SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-                if sender != 0 {
-                    drop(Box::from_raw(sender as *mut Sender<AppBarNotification>));
-                }
-                DestroyWindow(hwnd);
-            }
             return Err(PlatformError::Io(std::io::Error::other("the desktop did not accept a new AppBar registration")));
         }
         if autohide {
@@ -105,24 +92,28 @@ impl AppBar {
             SHAppBarMessage(ABM_QUERYPOS, &mut data);
             SHAppBarMessage(ABM_SETPOS, &mut data);
         }
-        Ok((Self { data }, rx))
+        Ok(Self { data })
+    }
+
+    /// Re-applies the position after the system moved something (another
+    /// bar appeared, the display changed): the `ABN_*` notifications'
+    /// answer.
+    pub fn refresh(&mut self) -> Result<()> {
+        // SAFETY: the registration is live and the data is ours.
+        unsafe {
+            SHAppBarMessage(ABM_QUERYPOS, &mut self.data);
+            SHAppBarMessage(ABM_SETPOS, &mut self.data);
+        }
+        Ok(())
     }
 }
 
 impl Drop for AppBar {
     fn drop(&mut self) {
-        // SAFETY: the registration belongs to this process.
+        // SAFETY: the registration belongs to this process. The callback
+        // window is the events window's, not ours: it stays.
         let mut data = unsafe { std::ptr::read(&self.data) };
         let _ = unsafe { SHAppBarMessage(ABM_REMOVE, &mut data) };
-        // SAFETY: the window belongs to this process; its user-data
-        // pointer is taken back before the window dies.
-        unsafe {
-            let sender = SetWindowLongPtrW(data.hwnd, GWLP_USERDATA, 0);
-            if sender != 0 {
-                drop(Box::from_raw(sender as *mut Sender<AppBarNotification>));
-            }
-            DestroyWindow(data.hwnd);
-        }
     }
 }
 
@@ -152,67 +143,12 @@ fn strip(monitor: RECT, edge: Edge, thickness: i32) -> RECT {
     }
 }
 
-/// The message-only window class's name.
-const CLASS_NAME: PCWSTR = w!("Mandara::AppBar");
+/// The callback message id this module registers AppBars with; the events
+/// window's own `appbar_callback_id` is the one to pass, so this is only
+/// the fallback a bare (events-less) caller would name.
+pub const FALLBACK_CALLBACK: u32 = WM_APP.0;
 
-/// Creates the message-only window that receives AppBar notifications,
-/// carrying the notification sender in its user data.
-fn create_message_window(notifications: *mut Sender<AppBarNotification>) -> Result<HWND> {
-    let class = WNDCLASSW {
-        lpfnWndProc: Some(appbar_wnd_proc),
-        lpszClassName: CLASS_NAME,
-        ..Default::default()
-    };
-    // SAFETY: the class description is initialized; a duplicate
-    // registration (the class outlives one AppBar) fails harmlessly.
-    unsafe { RegisterClassW(&class) };
-    // SAFETY: the module handle of this process; a null class-name is a
-    // null-terminated literal.
-    let module = unsafe { GetModuleHandleW(None) }.map_err(crate::ffi::err)?;
-    // SAFETY: a message-only window (parent HWND_MESSAGE) with no style,
-    // no menu and no creation data.
-    let hwnd = unsafe {
-        CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            CLASS_NAME,
-            PCWSTR::null(),
-            WINDOW_STYLE(0),
-            0,
-            0,
-            0,
-            0,
-            windows::Win32::Foundation::HWND_MESSAGE,
-            None,
-            Some(module.into()),
-            None,
-        )
-    }
-    .map_err(crate::ffi::err)?;
-    // SAFETY: the window was just created and is ours.
-    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, notifications as isize) };
-    Ok(hwnd)
-}
-
-/// The AppBar window's procedure: forwards callback messages, passes the
-/// rest on.
-unsafe extern "system" fn appbar_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if msg == WM_APP {
-        // SAFETY: the user data was set at creation and stays valid for
-        // the window's lifetime.
-        let userdata = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) };
-        if userdata != 0 {
-            // SAFETY: the pointer came from a Box in `reserve`.
-            let sender = unsafe { &*(userdata as *const Sender<AppBarNotification>) };
-            let notification = match wparam.0 as u32 {
-                ABN_STATECHANGE => AppBarNotification::State,
-                ABN_FULLSCREENAPP => AppBarNotification::FullScreenApp,
-                ABN_WINDOWARRANGE => AppBarNotification::Arrange,
-                _ => return LRESULT(0),
-            };
-            let _ = sender.send(notification);
-        }
-        return LRESULT(0);
-    }
-    // SAFETY: the default procedure handles the rest.
-    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+/// A registration's notifications, through the events window's channel.
+pub fn notifications_of(window: &crate::events::MessageWindow) -> Result<Receiver<AppBarNotification>> {
+    window.subscribe_appbar()
 }

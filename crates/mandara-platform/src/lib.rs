@@ -64,14 +64,22 @@ pub type Result<T> = std::result::Result<T, PlatformError>;
 
 pub mod canvas;
 pub mod display;
+pub mod idle;
 pub mod input;
+pub mod keyboard;
 pub mod lock;
 pub mod paths;
+pub mod power;
 pub mod process;
 pub mod surface;
+pub mod system;
 
 pub use display::{DisplayEvent, DisplayHost, DisplayInfo};
+pub use idle::IdleHost;
+pub use keyboard::{KeyboardLayout, KeyboardLayoutsHost};
 pub use lock::{LockGuard, SessionLockHost};
 pub use paths::{AppDirs, PathsHost};
+pub use power::{BatteryState, PowerHost, PowerStatus};
 pub use process::{AutostartControl, InstanceGuard, IpcListener, IpcStream, PeerInfo, ProcessModel};
 pub use surface::{Edges, EdgeReservation, KeyboardFocus, StackLevel, SurfaceHost, SurfaceKey, SurfaceRole, SurfaceSpec};
+pub use system::{Appearance, AppearanceEvent, AppearanceHost, ClipboardEvent, SessionEvent, SystemEvents};
