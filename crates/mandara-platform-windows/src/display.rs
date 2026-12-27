@@ -98,7 +98,7 @@ fn refresh_hz(device: &[u16; 32]) -> Option<u32> {
     let mut mode = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
     // SAFETY: the device name is the null-terminated `szDevice` from
     // `GetMonitorInfoW`, and `mode.dmSize` is initialized.
-    let found = unsafe { EnumDisplaySettingsW(PCWSTR_OR_NULL(device), ENUM_CURRENT_SETTINGS, &mut mode) };
+    let found = unsafe { EnumDisplaySettingsW(pcwstr_of(device), ENUM_CURRENT_SETTINGS, &mut mode) };
     if !found.as_bool() || mode.dmDisplayFrequency <= 1 {
         return None;
     }
@@ -118,6 +118,6 @@ fn logical_rect(physical: RECT, scale: f32) -> Rect {
 }
 
 /// PCWSTR of a fixed wide array that always carries its own null.
-fn PCWSTR_OR_NULL(device: &[u16; 32]) -> windows::core::PCWSTR {
+fn pcwstr_of(device: &[u16; 32]) -> windows::core::PCWSTR {
     windows::core::PCWSTR(device.as_ptr())
 }

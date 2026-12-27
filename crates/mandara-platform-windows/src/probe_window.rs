@@ -63,7 +63,7 @@ impl ProbeWindow {
         // returns it.
         unsafe { SetTimer(Some(hwnd), PROBE_TIMER, frame_ms, None) };
         // SAFETY: the window is shown.
-        unsafe { ShowWindow(hwnd, SW_SHOW) };
+        let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
         Ok(Self { hwnd })
     }
 

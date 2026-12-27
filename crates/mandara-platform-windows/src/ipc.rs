@@ -170,7 +170,7 @@ impl IpcListener for PipeListener {
 }
 
 /// One accepted connection: a pipe-instance handle plus the verified peer.
-struct PipeStream {
+pub struct PipeStream {
     handle: HANDLE,
     peer: PeerInfo,
 }
@@ -372,9 +372,9 @@ unsafe fn pwstr_to_string(ptr: windows::core::PWSTR) -> String {
 }
 
 /// A LocalFree-owned SDDL security descriptor (the converter hands back a
-/// raw void pointer; the string's wide bytes are kept so the SDDL text
-/// outlives the call that parsed it).
-struct Descriptor(*mut core::ffi::c_void, Vec<u16>);
+/// self-contained allocation; the SDDL text itself is not needed beyond
+/// the call that parses it).
+struct Descriptor(*mut core::ffi::c_void);
 
 impl Drop for Descriptor {
     fn drop(&mut self) {
@@ -394,7 +394,7 @@ fn user_scoped_sddl() -> Result<Descriptor> {
     // SAFETY: the SDDL string is null-terminated; the out pointer is ours.
     unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SDDL_REVISION_1, &mut descriptor, None) }.map_err(ffi::err)?;
     drop(owned);
-    Ok(Descriptor(descriptor.0, sddl.encode_utf16().collect()))
+    Ok(Descriptor(descriptor.0))
 }
 
 /// This process's own identity, for the client-side stream.
