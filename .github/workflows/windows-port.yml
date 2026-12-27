@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   windows:
-    name: cargo check: mandara-platform-windows (windows-latest)
+    name: "cargo check: mandara-platform-windows (windows-latest)"
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -65,7 +65,7 @@ jobs:
           fi
 
   linux:
-    name: contracts, tests and the platform audit (ubuntu-latest)
+    name: "contracts, tests and the platform audit (ubuntu-latest)"
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
