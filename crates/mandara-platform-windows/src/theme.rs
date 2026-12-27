@@ -33,7 +33,7 @@ fn personalize_dword(name: &str) -> Option<u32> {
     unsafe {
         let (owned, subkey) = crate::ffi::pcw(PERSONALIZE_KEY);
         let mut opened = windows::Win32::System::Registry::HKEY::default();
-        let opened_ok = windows::Win32::System::Registry::RegCreateKeyExW(
+        let result = windows::Win32::System::Registry::RegCreateKeyExW(
             windows::Win32::System::Registry::HKEY_CURRENT_USER,
             subkey,
             None,
@@ -45,7 +45,7 @@ fn personalize_dword(name: &str) -> Option<u32> {
             None,
         );
         drop(owned);
-        if opened_ok.is_err() {
+        if result != ERROR_SUCCESS {
             return None;
         }
         let (owned_value, value) = crate::ffi::pcw(name);

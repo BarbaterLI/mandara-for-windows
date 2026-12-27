@@ -14,8 +14,8 @@
 
 use mandara_platform::process::InstanceGuard;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, SYNCHRONIZE};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, WAIT_ABANDONED, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
+use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE};
 
 use crate::ffi;
 
@@ -28,13 +28,17 @@ pub struct SingleInstance {
     handle: HANDLE,
 }
 
+// SAFETY: the mutex handle is owned exclusively by this guard; all
+// operations on it are thread-safe kernel calls.
+unsafe impl Send for SingleInstance {}
+
 impl SingleInstance {
     /// Takes the instance named `key`; `Err` means a live instance holds it.
     pub fn acquire(key: &str) -> Result<Self> {
         let (owned, mutex) = ffi::pcw(&name(key));
         // SAFETY: the wide string outlives the call; a null name terminator
         // is part of HSTRING's invariants.
-        let existing = unsafe { OpenMutexW(SYNCHRONIZE, false, mutex) };
+        let existing = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, mutex) };
         if let Ok(other) = existing {
             // SAFETY: a valid handle from OpenMutexW.
             let _ = unsafe { CloseHandle(other) };

@@ -12,7 +12,7 @@
 
 use mandara_platform::process::AutostartControl;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW,
     RegSetValueExW,
@@ -63,7 +63,8 @@ fn open_run_key(write: bool) -> Result<HKEY> {
     let (owned, subkey) = ffi::pcw(RUN_KEY);
     let mut opened = HKEY::default();
     // SAFETY: the subkey string is null-terminated; the out handle is ours.
-    unsafe {
+    // SAFETY: the subkey string is null-terminated; the out handle is ours.
+    let result = unsafe {
         RegCreateKeyExW(
             HKEY_CURRENT_USER,
             subkey,
@@ -75,9 +76,12 @@ fn open_run_key(write: bool) -> Result<HKEY> {
             &mut opened,
             None,
         )
-    }
-    .map_err(ffi::err)?;
+    };
     drop(owned);
+    if result != ERROR_SUCCESS {
+        // The registry bindings return WIN32_ERROR itself.
+        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(result.0 as i32)));
+    }
     Ok(opened)
 }
 
@@ -98,34 +102,35 @@ fn read_run_value() -> Option<String> {
             Some(&mut size),
         )
     };
-    match probed {
-        Ok(()) if size > 0 => {
-            let mut buffer = vec![0u16; (size as usize / 2) + 1];
-            // SAFETY: the buffer is sized by the probe.
-            let read = unsafe {
-                RegQueryValueExW(
-                    key,
-                    name,
-                    None,
-                    None,
-                    Some(buffer.as_mut_ptr() as *mut _),
-                    Some(&mut size),
-                )
-            };
-            drop(owned);
-            // SAFETY: the key handle is owned by this function.
-            let _ = unsafe { RegCloseKey(key) };
-            read.ok().map(|_| {
-                let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-                String::from_utf16_lossy(&buffer[..len])
-            })
-        }
-        _ => {
-            drop(owned);
-            // SAFETY: the key handle is owned by this function.
-            let _ = unsafe { RegCloseKey(key) };
+    // The registry bindings return WIN32_ERROR itself; a successful probe
+    // with a size is the value present.
+    if probed == ERROR_SUCCESS && size > 0 {
+        let mut buffer = vec![0u16; (size as usize / 2) + 1];
+        // SAFETY: the buffer is sized by the probe.
+        let read = unsafe {
+            RegQueryValueExW(
+                key,
+                name,
+                None,
+                None,
+                Some(buffer.as_mut_ptr() as *mut _),
+                Some(&mut size),
+            )
+        };
+        drop(owned);
+        // SAFETY: the key handle is owned by this function.
+        let _ = unsafe { RegCloseKey(key) };
+        if read == ERROR_SUCCESS {
+            let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+            Some(String::from_utf16_lossy(&buffer[..len]))
+        } else {
             None
         }
+    } else {
+        drop(owned);
+        // SAFETY: the key handle is owned by this function.
+        let _ = unsafe { RegCloseKey(key) };
+        None
     }
 }
 
@@ -133,21 +138,16 @@ fn read_run_value() -> Option<String> {
 fn write_run_value(command: &str) -> Result<()> {
     let key = open_run_key(true)?;
     let (owned, name) = ffi::pcw(VALUE_NAME);
-    let mut data: Vec<u16> = command.encode_utf16().collect();
-    data.push(0);
-    // SAFETY: the value name is null-terminated; the data is a
-    // null-terminated wide string of exactly its byte length.
-    unsafe {
-        RegSetValueExW(
-            key,
-            name,
-            0,
-            REG_SZ,
-            data.as_ptr() as *const u8,
-            (data.len() * 2) as u32,
-        )
+    let data: Vec<u16> = command.encode_utf16().collect();
+    // The value's bytes, little-endian, null included — the binding takes
+    // the slice and derives its length.
+    let bytes: Vec<u8> = data.iter().flat_map(|&word| word.to_le_bytes()).collect();
+    // SAFETY: the value name is null-terminated; the data slice is the
+    // null-terminated wide string's bytes.
+    let result = unsafe { RegSetValueExW(key, name, None, REG_SZ, Some(&bytes)) };
+    if result != ERROR_SUCCESS {
+        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(result.0 as i32)));
     }
-    .map_err(ffi::err)?;
     drop(owned);
     // SAFETY: the key handle is owned by this function.
     let _ = unsafe { RegCloseKey(key) };
@@ -163,10 +163,11 @@ fn delete_run_value() -> Result<()> {
     drop(owned);
     // SAFETY: the key handle is owned by this function.
     let _ = unsafe { RegCloseKey(key) };
-    match removed {
-        Ok(()) => Ok(()),
-        // Already gone: the state asked for.
-        Err(err) if err.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
-        Err(err) => Err(ffi::err(err)),
+    // The registry bindings return WIN32_ERROR itself; already-gone is
+    // the state asked for.
+    if removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND {
+        Ok(())
+    } else {
+        Err(PlatformError::Io(std::io::Error::from_raw_os_error(removed.0 as i32)))
     }
 }

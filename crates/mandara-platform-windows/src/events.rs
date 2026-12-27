@@ -103,7 +103,7 @@ impl MessageWindow {
         let spawned = std::thread::Builder::new()
             .name("mandara-events".into())
             .spawn(move || {
-                let setup = setup_window();
+                let setup = setup_window().map(|(hwnd, inner, session, clipboard)| (hwnd.0 as isize, inner as usize, session, clipboard));
                 let _ = ready.send(setup);
                 // SAFETY: the pump: `GetMessageW` returns false on WM_QUIT.
                 let mut msg = MSG::default();
@@ -116,6 +116,8 @@ impl MessageWindow {
         let (hwnd, inner, session_registered, clipboard_registered) = done
             .recv_timeout(std::time::Duration::from_secs(EVENTS_READY_TIMEOUT_SECS))
             .map_err(|_| PlatformError::Io(std::io::Error::other("the events window never came up")))??;
+        let hwnd = HWND(hwnd as *mut _);
+        let inner = inner as *mut Inner;
         Ok(Self { hwnd, inner, thread: Some(spawned), session_registered, clipboard_registered })
     }
 
@@ -227,7 +229,7 @@ unsafe extern "system" fn events_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, 
     match msg {
         WM_CLOSE => {
             // SAFETY: the window is ours; destroying it posts WM_DESTROY.
-            unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd) };
+            let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd) };
             LRESULT(0)
         }
         WM_DESTROY => {

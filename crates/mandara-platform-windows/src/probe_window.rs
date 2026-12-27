@@ -103,7 +103,7 @@ unsafe extern "system" fn probe_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, l
     match msg {
         WM_CLOSE => {
             // SAFETY: the window is ours.
-            unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd) };
+            let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd) };
             LRESULT(0)
         }
         WM_DESTROY => {

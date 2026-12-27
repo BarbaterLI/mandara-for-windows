@@ -46,7 +46,9 @@ pub fn attach(surface: HWND) -> Result<()> {
             Some(&mut arranged as *mut usize),
         )
     };
-    if sent.is_err() {
+    // SendMessageTimeoutW returns an LRESULT; zero means it could not be
+    // delivered.
+    if sent.0 == 0 {
         return Err(PlatformError::Io(std::io::Error::other("the desktop did not answer the wallpaper-stack message")));
     }
     // SAFETY: as above.

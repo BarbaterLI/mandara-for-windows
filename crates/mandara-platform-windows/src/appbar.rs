@@ -71,7 +71,7 @@ impl AppBar {
     pub fn reserve(monitor: RECT, edge: Edge, thickness: i32, autohide: bool, notify: HWND, callback: u32) -> Result<Self> {
         let mut data = APPBARDATA {
             cbSize: std::mem::size_of::<APPBARDATA>() as u32,
-            hwnd: notify,
+            hWnd: notify,
             uCallbackMessage: callback,
             uEdge: abe(edge),
             rc: strip(monitor, edge, thickness),
@@ -146,7 +146,7 @@ fn strip(monitor: RECT, edge: Edge, thickness: i32) -> RECT {
 /// The callback message id this module registers AppBars with; the events
 /// window's own `appbar_callback_id` is the one to pass, so this is only
 /// the fallback a bare (events-less) caller would name.
-pub const FALLBACK_CALLBACK: u32 = WM_APP.0;
+pub const FALLBACK_CALLBACK: u32 = WM_APP;
 
 /// A registration's notifications, through the events window's channel.
 pub fn notifications_of(window: &crate::events::MessageWindow) -> Result<Receiver<AppBarNotification>> {

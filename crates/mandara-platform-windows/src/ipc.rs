@@ -19,7 +19,6 @@ use std::io;
 
 use mandara_platform::process::{IpcListener, IpcStream, PeerInfo};
 use mandara_platform::{PlatformError, Result};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE};
 use windows::Win32::Security::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertSidToStringSidW, GetTokenInformation, OpenProcessToken, TokenUser, TOKEN_QUERY,
@@ -81,7 +80,7 @@ impl PipeListener {
         let existing = unsafe {
             CreateFileW(
                 pcwname,
-                windows::Win32::Storage::FileSystem::GENERIC_READ.0 | windows::Win32::Storage::FileSystem::GENERIC_WRITE.0,
+                windows::Win32::Foundation::GENERIC_READ.0 | windows::Win32::Foundation::GENERIC_WRITE.0,
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
@@ -105,7 +104,7 @@ impl PipeListener {
         let mut attributes = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: sddl.0,
-            bInheritHandle: windows::Win32::Foundation::BOOL(0),
+            bInheritHandle: false,
         };
         let (owned, pcwname) = ffi::pcw(&self.name);
         // SAFETY: the attributes point at our own descriptor for the
@@ -176,6 +175,10 @@ struct PipeStream {
     peer: PeerInfo,
 }
 
+// SAFETY: the pipe handle is owned exclusively by this stream; byte-mode
+// pipe calls on it are thread-safe kernel operations.
+unsafe impl Send for PipeStream {}
+
 impl IpcStream for PipeStream {
     fn peer(&self) -> PeerInfo {
         self.peer.clone()
@@ -190,8 +193,7 @@ impl std::io::Read for PipeStream {
         let result = unsafe {
             windows::Win32::Storage::FileSystem::ReadFile(
                 self.handle,
-                buf.as_mut_ptr() as *mut _,
-                buf.len() as u32,
+                Some(buf),
                 Some(&mut read),
                 None,
             )
@@ -212,8 +214,7 @@ impl std::io::Write for PipeStream {
         let result = unsafe {
             windows::Win32::Storage::FileSystem::WriteFile(
                 self.handle,
-                buf.as_ptr() as *const _,
-                buf.len() as u32,
+                Some(buf),
                 Some(&mut written),
                 None,
             )
@@ -252,7 +253,7 @@ pub fn connect_named(name: &str) -> Result<PipeStream> {
         let attempt = unsafe {
             CreateFileW(
                 pcwname,
-                windows::Win32::Storage::FileSystem::GENERIC_READ.0 | windows::Win32::Storage::FileSystem::GENERIC_WRITE.0,
+                windows::Win32::Foundation::GENERIC_READ.0 | windows::Win32::Foundation::GENERIC_WRITE.0,
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
@@ -317,7 +318,7 @@ fn current_process_token() -> Result<HANDLE> {
 
 /// The token of process `pid`, at query rights.
 fn client_process_token(pid: u32) -> Result<HANDLE> {
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, windows::Win32::Foundation::BOOL(0), pid) }.map_err(ffi::err)?;
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(ffi::err)?;
     let mut token = HANDLE::default();
     // SAFETY: a valid process handle; the out pointer is ours.
     unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.map_err(ffi::err)?;

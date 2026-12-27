@@ -11,7 +11,7 @@
 use mandara_platform::display::{DisplayHost, DisplayInfo};
 use mandara_platform::surface::Rect;
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, ENUM_CURRENT_SETTINGS, DEVMODEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
@@ -62,11 +62,11 @@ pub fn displays() -> Result<Vec<DisplayInfo>> {
 }
 
 /// The enumeration callback: pushes each monitor handle.
-unsafe extern "system" fn monitor_enum_proc(hmonitor: HMONITOR, _dc: HDC, _place: *mut RECT, data: LPARAM) -> windows::Win32::Foundation::BOOL {
+unsafe extern "system" fn monitor_enum_proc(hmonitor: HMONITOR, _dc: HDC, _place: *mut RECT, data: LPARAM) -> windows::core::BOOL {
     // SAFETY: the LPARAM carries the Vec the enumeration call owns.
     let monitors = data.0 as *mut Vec<HMONITOR>;
     unsafe { (*monitors).push(hmonitor) };
-    windows::Win32::Foundation::BOOL(1)
+    windows::core::BOOL(1)
 }
 
 /// One monitor's `MONITORINFOEXW`, the vendored idiom.

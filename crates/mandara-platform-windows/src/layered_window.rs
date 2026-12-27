@@ -21,9 +21,10 @@ use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
     HBITMAP, HDC, HGDIOBJ,
 };
+use windows::Win32::Foundation::{COLORREF, POINT, SIZE};
+use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, COLORREF, HWND_TOPMOST, POINT, SIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ULW_ALPHA,
-    UpdateLayeredWindow,
+    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ULW_ALPHA, UpdateLayeredWindow,
 };
 
 use crate::ffi;
@@ -41,6 +42,10 @@ pub fn keep_on_top(hwnd: HWND) -> Result<()> {
 }
 
 /// A DIB-backed software canvas presented onto a layered window.
+///
+/// SAFETY for Send: GDI objects have thread affinity while borrowed, but
+/// moving ownership of the whole canvas (all its handles together) between
+/// threads is safe — only one thread holds it at a time.
 pub struct SoftwareLayeredCanvas {
     hwnd: HWND,
     dc: HDC,
@@ -85,6 +90,9 @@ impl SoftwareLayeredCanvas {
         Ok(Self { hwnd, dc, bitmap, previous, bits: bits as *mut u8, width, height })
     }
 }
+
+// SAFETY: see the struct's doc comment.
+unsafe impl Send for SoftwareLayeredCanvas {}
 
 impl CanvasHandle for SoftwareLayeredCanvas {
     fn write_bgra(&mut self, x: u32, y: u32, w: u32, h: u32, pixels: &[u8]) -> Result<()> {
