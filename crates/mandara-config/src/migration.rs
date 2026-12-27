@@ -151,7 +151,8 @@ mod tests {
         );
         let imported = std::fs::read_to_string(config_dir.join("config.toml")).unwrap();
         // The tilde value was rewritten for this machine, not copied as text.
-        assert!(imported.contains(&format!("dir = \"{}\"", crate::paths::home().join("Pictures").join("Wallpapers").display()));
+        let expanded = crate::paths::home().join("Pictures").join("Wallpapers");
+        assert!(imported.contains(&format!("dir = \"{}\"", expanded.display())));
         assert!(imported.contains("\"/home/sara/bin/notify\""));
         let _ = std::fs::remove_dir_all(&dir);
     }
