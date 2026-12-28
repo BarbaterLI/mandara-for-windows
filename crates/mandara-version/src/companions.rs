@@ -260,7 +260,12 @@ const BACKUP_SUFFIX: &str = ".old";
 const PAIR_SUFFIX: &str = ".pair";
 /// Largest pairing record read: a path of `PATH_MAX` bytes, hex-encoded,
 /// and its identity.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const MAX_PAIR_BYTES: u64 = 2 * 4096 + 128;
+/// As above on Windows: the longest path the system accepts, 32,767
+/// UTF-16 units of four hex digits each, and the identity.
+#[cfg(windows)]
+const MAX_PAIR_BYTES: u64 = 4 * 32_767 + 128;
 
 /// The previous copy of `file` kept for rollback (`<file>.old`).
 pub fn backup_path(file: &Path) -> PathBuf {
@@ -269,8 +274,10 @@ pub fn backup_path(file: &Path) -> PathBuf {
     file.with_file_name(name)
 }
 
-/// A file's identity: device, inode, size and modification time (all
-/// change when the file is replaced). `None` when it isn't a file.
+/// A file's identity: on Linux and FreeBSD its device, inode, size and
+/// modification time (all change when the file is replaced); on Windows,
+/// where a file has no inode to read from its metadata, its volume, size
+/// and times. `None` when it isn't a file.
 pub fn identity(path: &Path) -> Option<String> {
     std::fs::metadata(path).ok().as_ref().and_then(identity_of)
 }
@@ -279,8 +286,23 @@ pub fn identity(path: &Path) -> Option<String> {
 /// from that file is the file with this identity, whatever its path holds
 /// by then.
 pub fn identity_of(m: &std::fs::Metadata) -> Option<String> {
+    m.is_file().then(|| identity_string(m))
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn identity_string(m: &std::fs::Metadata) -> String {
     use std::os::unix::fs::MetadataExt as _;
-    m.is_file().then(|| format!("{} {} {} {} {}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec()))
+    format!("{} {} {} {} {}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())
+}
+
+/// The volume a file is on, its size and its times (a replaced file
+/// changes at least one): what a file's metadata reads on Windows, where
+/// the file index (the inode's equal) can only be read through an open
+/// handle.
+#[cfg(windows)]
+fn identity_string(m: &std::fs::Metadata) -> String {
+    use std::os::windows::fs::MetadataExt as _;
+    format!("{} {} {} {}", m.volume_serial_number().unwrap_or(0), m.file_size(), m.last_write_time(), m.creation_time())
 }
 
 /// `.<binary>.old.pair`: which shell rollback copy a companion's
@@ -367,7 +389,9 @@ pub const COMPANION_SUBCOMMAND: &str = "companion";
 /// into a terminal stays one argument: single-quoted when it needs any
 /// quoting. One that isn't UTF-8 is written byte for byte as `$'…'`, each
 /// byte that isn't printable ASCII as `\xNN`, so it still names the very
-/// file (a lossy conversion would name another).
+/// file (a lossy conversion would name another). Windows' shells take the
+/// quoting below instead.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn shell_word(s: impl AsRef<std::ffi::OsStr>) -> String {
     use std::fmt::Write as _;
     use std::os::unix::ffi::OsStrExt as _;
@@ -395,6 +419,21 @@ pub fn shell_word(s: impl AsRef<std::ffi::OsStr>) -> String {
     }
 }
 
+/// As above on Windows, where `cmd` and PowerShell take a path with
+/// spaces (or another of their special characters) in double quotes, and
+/// a quote or a newline cannot be in a file name, so nothing is escaped.
+#[cfg(windows)]
+pub fn shell_word(s: impl AsRef<std::ffi::OsStr>) -> String {
+    /// What `cmd` and PowerShell read as syntax.
+    const SPECIAL: &str = " {}(),;=^&|<>!\"'";
+    let text = s.as_ref().to_string_lossy();
+    if text.is_empty() || text.chars().any(|c| c.is_whitespace() || SPECIAL.contains(c)) {
+        format!("\"{text}\"")
+    } else {
+        text.into_owned()
+    }
+}
+
 /// The command that installs the companion `id` beside the shell at
 /// `shell_exe`: that very executable, as one shell word. A bare `mandara`
 /// would reach whichever Mandara comes first on `PATH`, and companions are
@@ -405,6 +444,7 @@ pub fn install_command(shell_exe: &Path, id: &str) -> String {
 
 /// A path's bytes as lowercase hex, so every path (newlines and all) fits
 /// on one line of a record ([`decode_path`] reads it back).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn encode_path(path: &Path) -> String {
     use std::fmt::Write as _;
     use std::os::unix::ffi::OsStrExt as _;
@@ -416,7 +456,20 @@ pub fn encode_path(path: &Path) -> String {
     out
 }
 
+/// As above on Windows: a path's UTF-16 units, four hex digits each.
+#[cfg(windows)]
+pub fn encode_path(path: &Path) -> String {
+    use std::fmt::Write as _;
+    use std::os::windows::ffi::OsStrExt as _;
+    let mut out = String::new();
+    for unit in path.as_os_str().encode_wide() {
+        let _ = write!(out, "{unit:04x}");
+    }
+    out
+}
+
 /// [`encode_path`] reversed; `None` for anything else.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn decode_path(hex: &str) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStringExt as _;
     if hex.is_empty() || !hex.len().is_multiple_of(2) {
@@ -424,6 +477,17 @@ pub fn decode_path(hex: &str) -> Option<PathBuf> {
     }
     let bytes = (0..hex.len()).step_by(2).map(|i| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect::<Option<Vec<u8>>>()?;
     Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
+}
+
+/// As above on Windows: four hex digits per UTF-16 unit.
+#[cfg(windows)]
+pub fn decode_path(hex: &str) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt as _;
+    if hex.is_empty() || !hex.len().is_multiple_of(4) {
+        return None;
+    }
+    let units = (0..hex.len()).step_by(4).map(|i| hex.get(i..i + 4).and_then(|b| u16::from_str_radix(b, 16).ok())).collect::<Option<Vec<u16>>>()?;
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&units)))
 }
 
 /// A JSON string literal (the info line carries only ids and versions, but
@@ -449,6 +513,7 @@ mod tests {
 
     /// The repair command names the very shell it is for, quoted only
     /// when it has to be, so pasting it never reaches another install.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn install_commands_name_the_shell_as_one_word() {
         assert_eq!(install_command(Path::new("/opt/demo/bin/mandara"), "agent"), "/opt/demo/bin/mandara companion install agent");
@@ -459,6 +524,22 @@ mod tests {
         use std::os::unix::ffi::OsStrExt as _;
         let odd = std::ffi::OsStr::from_bytes(b"/opt/caf\xe9 it's\\/mandara");
         assert_eq!(install_command(Path::new(odd), "agent"), r"$'/opt/caf\xe9 it\'s\\/mandara' companion install agent");
+    }
+
+    /// On Windows the shells take a path with spaces in double quotes and a
+    /// plain one as it is, and the pairing record carries a path's UTF-16
+    /// units both ways.
+    #[cfg(windows)]
+    #[test]
+    fn install_commands_quote_what_the_shell_needs() {
+        assert_eq!(install_command(Path::new(r"C:\mandara\mandara.exe"), "agent"), r"C:\mandara\mandara.exe companion install agent");
+        assert_eq!(
+            install_command(Path::new(r"C:\Program Files\mandara.exe"), "agent"),
+            r#""C:\Program Files\mandara.exe" companion install agent"#
+        );
+        let path = Path::new(r"C:\Users\a b\mandara.exe");
+        assert_eq!(decode_path(&encode_path(path)).as_deref(), Some(path));
+        assert_eq!(encode_path(Path::new(r"C:\é")), "0043003a005c00e9");
     }
 
     #[test]

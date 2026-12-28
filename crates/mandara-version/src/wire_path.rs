@@ -3,15 +3,19 @@
 //! (a picture named on another system, a home folder in a legacy
 //! encoding), and the request would fail before the companion starts.
 //! Here a UTF-8 path stays a plain string, exactly as before, and any other
-//! is written as the array of its bytes and read back unchanged.
+//! is written as the array of its bytes and read back unchanged (its UTF-16
+//! units on Windows, where those are what a path is made of).
 //!
 //! `#[serde(with = "mandara_version::wire_path")]` on a `PathBuf` field,
 //! `#[serde(default, with = "mandara_version::wire_path::option")]` on an
 //! `Option<PathBuf>`.
 
 use std::ffi::OsString;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
 
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserializer, Serializer};
@@ -20,7 +24,11 @@ pub fn serialize<S: Serializer>(path: &impl AsRef<Path>, s: S) -> Result<S::Ok, 
     let path = path.as_ref();
     match path.to_str() {
         Some(text) => s.serialize_str(text),
+        // Linux and FreeBSD: the bytes a path is made of.
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         None => s.collect_seq(path.as_os_str().as_bytes()),
+        #[cfg(windows)]
+        None => s.collect_seq(path.as_os_str().encode_wide()),
     }
 }
 
@@ -45,26 +53,52 @@ impl<'de> Visitor<'de> for PathVisitor {
         Ok(PathBuf::from(v))
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn visit_bytes<E: de::Error>(self, v: &[u8]) -> Result<PathBuf, E> {
-        Ok(PathBuf::from(OsString::from_vec(v.to_vec())))
+        self.visit_byte_buf(v.to_vec())
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn visit_byte_buf<E: de::Error>(self, v: Vec<u8>) -> Result<PathBuf, E> {
-        Ok(PathBuf::from(OsString::from_vec(v)))
+        from_units(v)
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PathBuf, A::Error> {
         // The hint is the sender's word: reserved only up to a path's size.
-        let mut bytes = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(PATH_MAX));
-        while let Some(b) = seq.next_element::<u8>()? {
-            bytes.push(b);
+        let mut units = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(PATH_MAX));
+        while let Some(unit) = seq.next_element::<Unit>()? {
+            units.push(unit);
         }
-        Ok(PathBuf::from(OsString::from_vec(bytes)))
+        from_units(units)
     }
 }
 
+/// What a path that is not UTF-8 is made of: its bytes on Linux and
+/// FreeBSD, its UTF-16 units on Windows.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+type Unit = u8;
+#[cfg(windows)]
+type Unit = u16;
+
+/// A path from its units ([`Unit`]).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn from_units(units: Vec<Unit>) -> PathBuf {
+    PathBuf::from(OsString::from_vec(units))
+}
+
+/// As above, from UTF-16 units.
+#[cfg(windows)]
+fn from_units(units: Vec<Unit>) -> PathBuf {
+    PathBuf::from(OsString::from_wide(&units))
+}
+
 /// Longest path reserved for up front (Linux's `PATH_MAX`).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const PATH_MAX: usize = 4096;
+
+/// As above on Windows: the longest path the system accepts, in units.
+#[cfg(windows)]
+const PATH_MAX: usize = 32_767;
 
 /// The same for an `Option<PathBuf>` (`null` when absent).
 pub mod option {
