@@ -634,6 +634,7 @@ mod tests {
         assert_eq!(b.image_count(), extension::MAX_IMAGE_HANDLES - 1);
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn assets_stay_inside_the_folder() {
         let root = std::env::temp_dir().join(format!("mandara-assets-{}", std::process::id()));

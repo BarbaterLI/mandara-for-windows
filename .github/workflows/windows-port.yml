@@ -17,7 +17,8 @@
 #   windows     mandara-platform-windows under clippy, the probe included.
 #   windows-s1  stage 0, S1: the platform-neutral crates, the agent's chain
 #               (theme, config, services) and the agent build and test on
-#               Windows.
+#               Windows; the crates being brought over next (NEXT_CRATES)
+#               are compiled and tested there too, reported until they pass.
 #
 # Reporting: on failure the log (compact diagnostics first) lands as an issue
 # (public API readable from the sandbox); on success as a commit comment. That
@@ -271,6 +272,9 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # The crates being brought to Windows next, one per round of reports.
+      NEXT_CRATES: "-p mandara-plugins"
     steps:
       # Git for Windows checks text out with carriage returns unless told
       # otherwise; the fixtures and guides the tests compile in are written
@@ -301,6 +305,33 @@ jobs:
           cat s1_clippy*.log > s1_clippy.log
           if [ "${#failed[@]}" -ne 0 ]; then
             { echo "CLIPPY FAILED (${#failed[@]}): ${failed[*]}"; } | tee -a s1_clippy.log
+            exit 1
+          fi
+      # Crates being brought to Windows: compiled with warnings as errors,
+      # then tested, both reported until their tests pass, when they move
+      # into the counted step below.
+      - name: "cargo: the next crates on Windows (reported, not counted)"
+        continue-on-error: true
+        env:
+          RUST_BACKTRACE: 1
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
+        run: |
+          # (the shell runs with `-e`: the exit code is taken by hand)
+          failed=()
+          for spec in ${NEXT_CRATES}; do
+            echo "::group::cargo clippy --locked --all-targets $spec"
+            if ! cargo clippy --locked --all-targets $spec > "chain_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+              failed+=("clippy $spec")
+            fi
+            echo "::endgroup::"
+            echo "::group::cargo test --locked $spec"
+            if ! cargo test --locked $spec > "chain_test$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+              failed+=("test $spec")
+            fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -ne 0 ]; then
+            { echo "REPORTED, NOT COUNTED (${#failed[@]}): ${failed[*]}"; } | tee chain.log
             exit 1
           fi
       # One log per crate; a failing crate does not hide the others' result.
@@ -354,16 +385,16 @@ jobs:
             echo
             echo 'Test totals:'
             echo '```text'
-            grep -E '^test result' s1.log 2>/dev/null | cut -c1-200
+            { grep -E '^test result' s1.log 2>/dev/null; grep -hE '^test result' chain_test*.log 2>/dev/null; } | cut -c1-200
             echo '```'
             echo
             shown=0
-            for log in s1*.log; do
+            for log in chain_*.log s1*.log; do
               [ -f "$log" ] || continue
               if grep -qE 'FAILED|error(\[E[0-9]+\])?: |panicked at|test failed' "$log"; then
                 shown=$((shown + 1))
                 [ "$shown" -gt 6 ] && { echo "(further logs only in the job output)"; break; }
-                echo "--- $log"
+                case "$log" in chain_*) echo "--- $log (reported, not counted)";; *) echo "--- $log";; esac
                 echo '```text'
                 if grep -q 'panicked at' "$log"; then
                   echo 'Panic messages (how many tests | message):'
