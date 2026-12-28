@@ -298,20 +298,6 @@ jobs:
             { echo "CLIPPY FAILED (${#failed[@]}): ${failed[*]}"; } | tee -a s1_clippy.log
             exit 1
           fi
-      # `mandara-agent` is S1 by the plan, but its dependency tree still pulls
-      # the Linux service stack (mandara-services -> wayland-sys) until that is
-      # split by platform, which is a later stage's work: it is tested and
-      # reported, and never counted as S1's verdict.
-      - name: "cargo test: mandara-agent (reported, not counted)"
-        continue-on-error: true
-        run: |
-          # (the shell runs with `-e`: the exit code is taken by hand)
-          echo "::group::cargo test --locked -p mandara-agent"
-          code=0
-          cargo test --locked -p mandara-agent > s1_p_mandara_agent.log 2>&1 || code=$?
-          echo "::endgroup::"
-          echo "exit: $code (informational: not part of the verdict)" >> s1_p_mandara_agent.log
-          exit $code
       # One log per crate; a failing crate does not hide the others' result.
       - name: cargo test
         run: |
@@ -319,7 +305,8 @@ jobs:
           failed=()
           for spec in "-p mandara-webp" "-p mandara-version" "-p mandara-i18n" \
                       "-p mandara-av1" "-p mandara-media" "-p mandara-wallgen-model" \
-                      "-p mandara-wallgen" "-p mandara-theme" \
+                      "-p mandara-wallgen" "-p mandara-theme" "-p mandara-config" \
+                      "-p mandara-services" "-p mandara-agent" \
                       "--manifest-path tools/mandara-delta/Cargo.toml"; do
             echo "::group::cargo test --locked $spec"
             if ! cargo test --locked $spec > "s1$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
@@ -363,7 +350,6 @@ jobs:
             for log in s1*.log; do
               [ -f "$log" ] || continue
               if grep -qE 'FAILED|error(\[E[0-9]+\])?: |panicked at|test failed' "$log"; then
-                [ "$log" = "s1_p_mandara_agent.log" ] && echo "--- $log (informational: reported, not counted)" || echo "--- $log"
                 shown=$((shown + 1))
                 [ "$shown" -gt 6 ] && { echo "(further logs only in the job output)"; break; }
                 echo "--- $log"
