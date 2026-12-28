@@ -304,6 +304,9 @@ jobs:
       # counted, until they are brought over.
       - name: "cargo test: config and services on Windows (reported, not counted)"
         continue-on-error: true
+        env:
+          # The report reads the frames of each failure to name the call that failed.
+          RUST_BACKTRACE: 1
         run: |
           # (the shell runs with `-e`: the exit code is taken by hand)
           failed=()
@@ -380,10 +383,25 @@ jobs:
                   echo 'Panic sites (how many tests | file:line):'
                   grep 'panicked at' "$log" | sed 's/.*panicked at //; s/:$//' | sort | uniq -c | sort -rn | head -n 20
                   echo
+                  # Each failure with the frames of its own crates: the call
+                  # that returned the error, under the test's unwrap.
+                  echo 'Failures (test, panic, own frames):'
+                  awk '
+                    /^---- .* ----$/ { name = $0; next }
+                    name != "" && /panicked at/ { print name; print "  " $0; next }
+                    name != "" && /^stdout/ { next }
+                    name != "" && /^stack backtrace:/ { frames = 1; next }
+                    name != "" && /^note: / { next }
+                    name != "" && frames && /^ *[0-9]+: mandara_/ { print "  " $0; next }
+                    name != "" && frames && /^ +at .*mandara/ { print "  " $0; next }
+                    name != "" && /^ *$/ { name = ""; frames = 0; next }
+                    name != "" && !frames { print "  " $0; next }
+                  ' "$log" | cut -c1-160 | head -n 260
+                else
+                  grep -E -A1 'error(\[E[0-9]+\])?: |^error: |^ *--> |test failed' "$log" | cut -c1-200 | head -n 40
+                  echo '... tail'
+                  tail -n 8 "$log" | cut -c1-200
                 fi
-                grep -E -A1 'error(\[E[0-9]+\])?: |^error: |^ *--> |panicked at|^  left:|^ right:|assertion|FAILED|test failed|^test .* FAILED' "$log" | cut -c1-200 | head -n 40
-                echo '... tail'
-                tail -n 8 "$log" | cut -c1-200
                 echo '```'
                 echo
               fi
