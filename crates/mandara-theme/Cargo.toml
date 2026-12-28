@@ -19,13 +19,16 @@ tracing.workspace = true
 toml = { workspace = true, features = ["display"] }
 dirs.workspace = true
 minijinja.workspace = true
+# The apps' file machinery and the desktop-colors file (O_NOFOLLOW) are
+# Linux's and FreeBSD's.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 tempfile.workspace = true
-# O_NOFOLLOW for the desktop-colors file.
 libc.workspace = true
 
 [dev-dependencies]
 approx.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

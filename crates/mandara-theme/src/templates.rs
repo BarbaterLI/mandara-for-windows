@@ -29,7 +29,6 @@ pub mod custom;
 /// Bounded reads and atomic writes for the apps' files (Linux and FreeBSD).
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod file_io;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod fingerprint;
 mod publication;
 pub use publication::{PublishedWrite, PublishedWriteError, published_write};
@@ -50,7 +49,8 @@ pub use report::SyncReport;
 pub use apps::{alacritty, firefox_userchrome, foot, helix, kde, kitty, neovim, pywal_json, vesktop, wezterm,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-pub use ledger::{BACKUP_SUFFIX, Ledger, MARKER, backup_path, fnv1a};
+pub use ledger::{BACKUP_SUFFIX, Ledger, MARKER, backup_path};
+pub use fingerprint::fnv1a;
 
 /// Which apps to theme (mirrors `[integrations]` in the config).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

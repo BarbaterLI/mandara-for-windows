@@ -25,6 +25,7 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     update(OFFSET, bytes)
 }
 
+#[cfg_attr(all(windows, not(test)), expect(dead_code, reason = "only the ledger, Linux and FreeBSD's, matches fingerprints against files"))]
 pub(super) fn matches(path: &Path, expected: &str) -> io::Result<bool> {
     let Ok(expected) = u64::from_str_radix(expected, 16) else {
         return Ok(false);

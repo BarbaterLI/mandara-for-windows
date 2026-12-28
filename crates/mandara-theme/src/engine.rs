@@ -1,6 +1,6 @@
 //! Theme resolution and the 450 ms OKLCH palette crossfade.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -64,17 +64,22 @@ impl ThemeSource {
                 let seeds = extract_seeds(path, 4)?;
                 let lead = seeds.get(*seed).or(seeds.first()).map(|s| s.color).unwrap_or(Color::hex("#4285f4"));
                 let mut palette = palette_from_seed(lead, *variant, dark);
-                // A wallpaper file name is untrusted text that ends up in the
-                // header of every generated app theme.
-                palette.name = comment_safe_name(&format!(
-                    "{} · {}",
-                    path.file_stem().and_then(|s| s.to_str()).unwrap_or("Wallpaper"),
-                    variant.display_name()
-                )).into();
+                palette.name = wallpaper_name(path, *variant);
                 ResolvedTheme { palette, seeds }
             }
         })
     }
+}
+
+/// The palette's name for a wallpaper: its file name's stem and the
+/// variant, made safe for the comment it heads (a file name is untrusted
+/// text that ends up in the header of every generated app theme).
+fn wallpaper_name(path: &Path, variant: SchemeVariant) -> std::sync::Arc<str> {
+    comment_safe_name(&format!(
+        "{} · {}",
+        path.file_stem().and_then(|s| s.to_str()).unwrap_or("Wallpaper"),
+        variant.display_name()
+    )).into()
 }
 
 /// Emphasized-decelerate cubic Bézier, `cubic-bezier(0.05, 0.7, 0.1, 1.0)`.
@@ -468,11 +473,10 @@ mod tests {
 
     #[test]
     fn a_wallpaper_file_name_cannot_inject_into_the_palette_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("evil\nINJECTED = 1\u{2028}x.png");
-        image::RgbaImage::from_pixel(8, 8, image::Rgba([200, 40, 40, 255])).save_with_format(&path, image::ImageFormat::Png).unwrap();
-        let source = ThemeSource::Wallpaper { path, variant: SchemeVariant::Vibrant, seed: 0 };
-        let name = source.resolve(true).unwrap().palette.name;
+        // Named from the path alone: a file of that name exists only where
+        // file names may hold a line break.
+        let path = std::path::Path::new("evil\nINJECTED = 1\u{2028}x.png");
+        let name = wallpaper_name(path, SchemeVariant::Vibrant);
         assert!(!name.contains(['\n', '\r', '\u{2028}']), "{name:?}");
         assert!(name.starts_with("evil INJECTED = 1 x"), "{name:?}");
     }
