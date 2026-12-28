@@ -104,7 +104,7 @@ fn remove(path: &Path) -> Result<()> {
         Err(error) => return Err(error).with_context(|| format!("removing the shortcut transaction journal {}", path.display())),
     }
     let parent = path.parent().context("journal has no parent directory")?;
-    std::fs::File::open(parent)?.sync_all()?;
+    crate::sync_folder(parent)?;
     Ok(())
 }
 
@@ -184,7 +184,7 @@ fn restore(lock: &WriteLock, entry: &Entry) -> Result<bool> {
             lock.check_stamp(current)?;
             std::fs::remove_file(lock.target())?;
             let parent = lock.target().parent().context("config has no parent directory")?;
-            std::fs::File::open(parent)?.sync_all()?;
+            crate::sync_folder(parent)?;
         }
         _ => bail!("the journal entry is inconsistent"),
     }

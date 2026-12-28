@@ -442,12 +442,8 @@ fn is_drag_tile_small_line(line: &str) -> bool {
 fn remove_written(lock: &WriteLock, stamp: FileStamp) -> Result<()> {
     lock.check_stamp(Some(stamp))?;
     std::fs::remove_file(lock.target())?;
-    std::fs::File::open(
-        lock.target()
-            .parent()
-            .context("configuration has no parent")?,
-    )?
-    .sync_all()?;
+    let parent = lock.target().parent().context("configuration has no parent")?;
+    crate::sync_folder(parent)?;
     Ok(())
 }
 

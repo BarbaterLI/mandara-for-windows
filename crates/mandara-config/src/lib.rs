@@ -79,6 +79,16 @@ pub use schema::*;
 pub use store::{ConfigStore, ConfigWatcher, ReloadOutcome, Repaired, write_atomic};
 pub mod agent;
 
+/// Makes the rename or removal into `dir` durable where a folder can be
+/// opened and synced (Linux and FreeBSD); Windows opens neither, and
+/// its rename is durable as it is.
+pub(crate) fn sync_folder(dir: &Path) -> std::io::Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    { std::fs::File::open(dir)?.sync_all() }
+    #[cfg(windows)]
+    { let _ = dir; Ok(()) }
+}
+
 /// A link at `link` to `target`, made the way the platform makes links:
 /// one kind of link on Linux and FreeBSD; a file's or a folder's on
 /// Windows (which takes the right to make them, and an error without it).

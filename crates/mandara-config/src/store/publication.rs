@@ -10,12 +10,7 @@ pub fn published_stamp(error: &anyhow::Error) -> Option<FileStamp> {
 }
 
 pub(super) fn sync_directory(path: &Path) -> std::io::Result<()> {
-    // The folder is synced where a folder opens as a file (Linux and
-    // FreeBSD); Windows opens neither, and its rename is durable as it is.
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    { std::fs::File::open(path)?.sync_all() }
-    #[cfg(windows)]
-    { let _ = path; Ok(()) }
+    crate::sync_folder(path)
 }
 
 /// A matching read can acknowledge a failed publication only after its sync.
@@ -32,7 +27,12 @@ pub(super) fn confirm(
         FileStamp::of(&file)? == stamp,
         "configuration changed while it was being edited; try again"
     );
+    // Flushing a handle needs it open for writing, which Windows refuses a
+    // read one: nothing of the file's own is left to flush by a reader.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     file.sync_all()?;
+    #[cfg(windows)]
+    drop(file);
     sync_directory(
         lock.target()
             .parent()

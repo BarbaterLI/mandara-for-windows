@@ -95,12 +95,7 @@ fn changed() -> String {
 /// file stays a symlink; the backup stores its target's bytes and permissions.
 pub(crate) fn backup(lock: &WriteLock, expected: Option<FileStamp>) -> Result<Option<PathBuf>> {
     backup_with(lock, expected, |path| {
-        // The folder is synced where a folder opens as a file; Windows
-        // opens neither, and its rename is durable as it is.
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        fs::File::open(path.parent().context("backup has no parent directory")?)?.sync_all()?;
-        #[cfg(windows)]
-        let _ = path;
+        crate::sync_folder(path.parent().context("backup has no parent directory")?)?;
         Ok(())
     })
 }
@@ -202,8 +197,7 @@ fn restore_written(lock: &WriteLock, before: Option<mandara_theme::templates::Fi
     } else {
         lock.check_stamp(Some(written))?;
         fs::remove_file(lock.target())?;
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        if let Some(parent) = lock.target().parent() { fs::File::open(parent)?.sync_all()?; }
+        if let Some(parent) = lock.target().parent() { crate::sync_folder(parent)?; }
     }
     Ok(())
 }

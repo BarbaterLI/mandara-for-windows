@@ -377,6 +377,9 @@ jobs:
                   echo 'Panic messages (how many tests | message):'
                   grep -A1 'panicked at' "$log" | grep -v 'panicked at\|^--' | sed 's/^ *//' | cut -c1-160 | sort | uniq -c | sort -rn | head -n 15
                   echo
+                  echo 'Panic sites (how many tests | file:line):'
+                  grep 'panicked at' "$log" | sed 's/.*panicked at //; s/:$//' | sort | uniq -c | sort -rn | head -n 20
+                  echo
                 fi
                 grep -E -A1 'error(\[E[0-9]+\])?: |^error: |^ *--> |panicked at|^  left:|^ right:|assertion|FAILED|test failed|^test .* FAILED' "$log" | cut -c1-200 | head -n 40
                 echo '... tail'
