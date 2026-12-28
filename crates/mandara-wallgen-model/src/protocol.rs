@@ -137,11 +137,29 @@ mod tests {
     }
 
     /// An output folder or a file whose name isn't UTF-8 (a home folder in
-    /// a legacy encoding) goes and comes back byte for byte.
+    /// a legacy encoding) goes and comes back unchanged: byte for byte on
+    /// Linux and FreeBSD, unit for unit on Windows.
     #[test]
     fn paths_that_are_not_utf8_survive_the_trip() {
+        use std::ffi::OsString;
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         use std::os::unix::ffi::OsStringExt as _;
-        let odd = |name: &[u8]| PathBuf::from(std::ffi::OsString::from_vec([b"/home/\xe9l\xe8ve/".as_slice(), name].concat()));
+        #[cfg(windows)]
+        use std::os::windows::ffi::OsStringExt as _;
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let odd = |name: &[u8]| PathBuf::from(OsString::from_vec([b"/home/\xe9l\xe8ve/".as_slice(), name].concat()));
+        /// A lone high surrogate: the one shape a Windows path can have
+        /// that is not UTF-8.
+        #[cfg(windows)]
+        const UNPAIRED_SURROGATE: u16 = 0xD800;
+        #[cfg(windows)]
+        let odd = |name: &[u8]| {
+            let mut units: Vec<u16> = r"C:\Users\".encode_utf16().collect();
+            units.push(UNPAIRED_SURROGATE);
+            units.extend("ve\".encode_utf16());
+            units.extend(name.iter().copied().map(u16::from));
+            PathBuf::from(OsString::from_wide(&units))
+        };
         let recipe = Recipe::random(Some(Style::Mesh), 3);
         for request in [
             Request::Save { recipe: recipe.clone(), options: OutputOptions { resolution: crate::Resolution::Fhd1080, format: Format::Png, dir: odd(b"Art"), name: None } },
