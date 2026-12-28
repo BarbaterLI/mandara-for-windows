@@ -1,6 +1,10 @@
 //! End-to-end: encode tiny AV1 clips with rav1e, then demux + decode +
 //! convert them with the pure-Rust pipeline (the greeter's player, the
 //! desktop's frame stream and the stills).
+//!
+//! The clips are muxed by the screen recorder's WebM writer, which belongs
+//! to the Linux service stack; the test exists where that stack does.
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 
 #[path = "../examples/clipgen/mod.rs"]
 mod clipgen;

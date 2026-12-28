@@ -156,7 +156,7 @@ mod tests {
         let odd = |name: &[u8]| {
             let mut units: Vec<u16> = r"C:\Users\".encode_utf16().collect();
             units.push(UNPAIRED_SURROGATE);
-            units.extend("ve\".encode_utf16());
+            units.extend("ve\\".encode_utf16());
             units.extend(name.iter().copied().map(u16::from));
             PathBuf::from(OsString::from_wide(&units))
         };

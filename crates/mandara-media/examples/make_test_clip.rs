@@ -6,9 +6,14 @@
 //! ```
 //!
 //! `.webm` / `.mkv` paths are muxed as WebM, anything else as IVF.
+//!
+//! WebM muxing is the screen recorder's writer, which belongs to the Linux
+//! service stack: on Windows the tool says so and stops.
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod clipgen;
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(out) = args.first() else {
@@ -37,4 +42,10 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+#[cfg(windows)]
+fn main() {
+    eprintln!("make_test_clip muxes with the screen recorder's WebM writer, which the Windows port has not reached yet");
+    std::process::exit(2);
 }

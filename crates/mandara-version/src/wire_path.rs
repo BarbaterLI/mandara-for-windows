@@ -60,7 +60,7 @@ impl<'de> Visitor<'de> for PathVisitor {
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn visit_byte_buf<E: de::Error>(self, v: Vec<u8>) -> Result<PathBuf, E> {
-        from_units(v)
+        Ok(from_units(v))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<PathBuf, A::Error> {
@@ -69,7 +69,7 @@ impl<'de> Visitor<'de> for PathVisitor {
         while let Some(unit) = seq.next_element::<Unit>()? {
             units.push(unit);
         }
-        from_units(units)
+        Ok(from_units(units))
     }
 }
 
@@ -151,8 +151,22 @@ mod tests {
         maybe: Option<PathBuf>,
     }
 
+    /// A path that is not UTF-8: bytes outside UTF-8 on Linux and FreeBSD,
+    /// a lone surrogate on Windows.
     fn odd() -> PathBuf {
-        PathBuf::from(OsString::from_vec(b"/home/u/Bilder/logo\xff\xfe.png".to_vec()))
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            PathBuf::from(OsString::from_vec(b"/home/u/Bilder/logo\xff\xfe.png".to_vec()))
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt as _;
+            let mut units: Vec<u16> = r"C:\Users\u\Bilder\logo".encode_utf16().collect();
+            units.push(0xD800);
+            units.extend(".png".encode_utf16());
+            PathBuf::from(OsString::from_wide(&units))
+        }
     }
 
     #[test]

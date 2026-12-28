@@ -6,6 +6,7 @@
 //! VP9. The ffmpeg process is the decoder; dropping the stream kills it.
 
 use std::io::Read;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -42,7 +43,10 @@ pub struct Probe {
     pub rotation: i32,
 }
 
-/// Runs `cmd` and returns its output, or kills it after `timeout`.
+/// Runs `cmd` and returns its output, or kills it after `timeout`. Only
+/// the vainfo probe calls it, which exists on Linux and FreeBSD; its
+/// tests keep it honest everywhere.
+#[cfg_attr(all(windows, not(test)), expect(dead_code, reason = "its only caller, the vainfo probe, is Linux and FreeBSD only"))]
 pub(crate) fn command_output(cmd: &mut Command, timeout: Duration) -> Result<Output, String> {
     command_output_until(cmd, timeout, None, None)
 }
@@ -356,12 +360,16 @@ impl Decode {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let parent = std::process::id();
-        // SAFETY: prctl/procctl and getppid are async-signal-safe and allocate
-        // nothing; they run in the forked child before exec. A crashed shell
-        // must not leave a looping ffmpeg behind.
-        unsafe {
-            cmd.pre_exec(move || parent_death(parent));
+        // A crashed shell must not leave a looping ffmpeg behind. Windows has
+        // no parent-death signal: the decoder ends when its pipes close.
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            let parent = std::process::id();
+            // SAFETY: prctl/procctl and getppid are async-signal-safe and
+            // allocate nothing; they run in the forked child before exec.
+            unsafe {
+                cmd.pre_exec(move || parent_death(parent));
+            }
         }
         let child = cmd.spawn().map_err(|e| format!("ffmpeg: {e}"))?;
         let fps = if probe.fps > 1.0 { probe.fps } else { 30.0 };
@@ -413,6 +421,7 @@ impl Decode {
     }
 
     /// [`Self::picture_before`], and stops early when `stop` is set.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub fn picture_until(&mut self, deadline: Instant, stop: Option<&AtomicBool>) -> bool {
         use std::io::Read as _;
         use std::os::fd::AsRawFd as _;
@@ -451,6 +460,21 @@ impl Decode {
             }
         }
         true
+    }
+
+    /// As above on Windows, where a pipe reads synchronously: the picture
+    /// is read in full while `stop` is watched between its reads, and the
+    /// deadline is not honoured (a stalled ffmpeg holds the call until its
+    /// stream is dropped, which kills it). A pipe with a deadline is the
+    /// platform contract the desktop stage owes this decoder.
+    #[cfg(windows)]
+    pub fn picture_until(&mut self, _deadline: Instant, stop: Option<&AtomicBool>) -> bool {
+        /// The stop flag that never stops: a read without a flag to watch.
+        static UNSTOPPED: AtomicBool = AtomicBool::new(false);
+        let Some(stdout) = self.child.stdout.as_mut() else {
+            return false;
+        };
+        read_exact(stdout, &mut self.buf, stop.unwrap_or(&UNSTOPPED)).unwrap_or(false)
     }
 
     /// Next picture, or `None` at end / error.
@@ -494,6 +518,7 @@ impl Drop for Decode {
 /// `PR_SET_PDEATHSIG`; FreeBSD uses `procctl`. Then checks the parent is
 /// still the process that spawned us, so a death between fork and exec
 /// cannot leave the decoder running.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn parent_death(parent: u32) -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {

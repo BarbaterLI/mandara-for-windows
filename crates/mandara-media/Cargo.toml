@@ -14,11 +14,15 @@ dirs.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-# Test clips are encoded in pure Rust (rav1e) and muxed with the screen
-# recorder's WebM writer.
+# Test clips are encoded in pure Rust (rav1e).
 rav1e.workspace = true
-mandara-services.workspace = true
 tempfile.workspace = true
+
+# ...and muxed with the screen recorder's WebM writer, which lives in the
+# Linux service stack; the clip test and the clip generator exist where it
+# does (mandara-services pulls that whole stack in as a dev-dependency).
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
+mandara-services.workspace = true
 
 [[example]]
 name = "make_test_clip"

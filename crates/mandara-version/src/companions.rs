@@ -295,14 +295,14 @@ fn identity_string(m: &std::fs::Metadata) -> String {
     format!("{} {} {} {} {}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())
 }
 
-/// The volume a file is on, its size and its times (a replaced file
-/// changes at least one): what a file's metadata reads on Windows, where
-/// the file index (the inode's equal) can only be read through an open
-/// handle.
+/// What a file's metadata reads on Windows, where the file index (the
+/// inode's equal) needs an open handle and the volume is not stable to
+/// ask for: size, times and attributes (a replaced file changes at least
+/// one).
 #[cfg(windows)]
 fn identity_string(m: &std::fs::Metadata) -> String {
     use std::os::windows::fs::MetadataExt as _;
-    format!("{} {} {} {}", m.volume_serial_number().unwrap_or(0), m.file_size(), m.last_write_time(), m.creation_time())
+    format!("{} {} {} {}", m.file_size(), m.last_write_time(), m.creation_time(), m.file_attributes())
 }
 
 /// `.<binary>.old.pair`: which shell rollback copy a companion's
