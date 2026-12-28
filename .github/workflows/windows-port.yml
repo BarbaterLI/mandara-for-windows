@@ -15,7 +15,8 @@
 #               errors in this workspace) and the platform-neutral crates'
 #               tests.
 #   windows     mandara-platform-windows under clippy, the probe included.
-#   windows-s1  stage 0, S1: the platform-neutral crates build and test on
+#   windows-s1  stage 0, S1: the platform-neutral crates, the agent's chain
+#               (theme, config, services) and the agent build and test on
 #               Windows.
 #
 # Reporting: on failure the log (compact diagnostics first) lands as an issue
@@ -284,8 +285,8 @@ jobs:
         with:
           cache-on-failure: true
       # The agent's chain, brought to Windows one crate at a time: each
-      # compiles there (warnings are errors) before its tests are counted
-      # with the others' below.
+      # compiles there with warnings as errors; its tests are counted with
+      # the others' below.
       - name: "clippy: the agent's chain on Windows"
         run: |
           set -o pipefail
@@ -302,40 +303,21 @@ jobs:
             { echo "CLIPPY FAILED (${#failed[@]}): ${failed[*]}"; } | tee -a s1_clippy.log
             exit 1
           fi
-      # The configuration and services crates compile on Windows and their
-      # tests run there, but the desktops' own tests among them (a compositor's
-      # checkers, symlinks, mode bits) fail by the dozen: reported, not
-      # counted, until they are brought over.
-      - name: "cargo test: config and services on Windows (reported, not counted)"
-        continue-on-error: true
+      # One log per crate; a failing crate does not hide the others' result.
+      # The report reads the frames of each failure to name the call that
+      # failed: the frames need line tables (the test profile has none) and
+      # a backtrace printed.
+      - name: cargo test
         env:
-          # The report reads the frames of each failure to name the call that
-          # failed: the frames need line tables (the test profile has none)
-          # and a backtrace printed.
           RUST_BACKTRACE: 1
           CARGO_PROFILE_TEST_DEBUG: line-tables-only
-        run: |
-          # (the shell runs with `-e`: the exit code is taken by hand)
-          failed=()
-          for spec in "-p mandara-config" "-p mandara-services"; do
-            echo "::group::cargo test --locked $spec"
-            if ! cargo test --locked $spec > "chain$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
-              failed+=("$spec")
-            fi
-            echo "::endgroup::"
-          done
-          if [ "${#failed[@]}" -ne 0 ]; then
-            { echo "REPORTED, NOT COUNTED (${#failed[@]}): ${failed[*]}"; } | tee chain.log
-            exit 1
-          fi
-      # One log per crate; a failing crate does not hide the others' result.
-      - name: cargo test
         run: |
           set -o pipefail
           failed=()
           for spec in "-p mandara-webp" "-p mandara-version" "-p mandara-i18n" \
                       "-p mandara-av1" "-p mandara-media" "-p mandara-wallgen-model" \
-                      "-p mandara-wallgen" "-p mandara-theme" "-p mandara-agent" \
+                      "-p mandara-wallgen" "-p mandara-theme" "-p mandara-config" \
+                      "-p mandara-services" "-p mandara-agent" \
                       "--manifest-path tools/mandara-delta/Cargo.toml"; do
             echo "::group::cargo test --locked $spec"
             if ! cargo test --locked $spec > "s1$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
@@ -372,16 +354,16 @@ jobs:
             echo
             echo 'Test totals:'
             echo '```text'
-            { grep -E '^test result' s1.log 2>/dev/null; grep -hE '^test result' chain*.log 2>/dev/null; } | cut -c1-200
+            grep -E '^test result' s1.log 2>/dev/null | cut -c1-200
             echo '```'
             echo
             shown=0
-            for log in s1*.log chain_*.log; do
+            for log in s1*.log; do
               [ -f "$log" ] || continue
               if grep -qE 'FAILED|error(\[E[0-9]+\])?: |panicked at|test failed' "$log"; then
                 shown=$((shown + 1))
                 [ "$shown" -gt 6 ] && { echo "(further logs only in the job output)"; break; }
-                case "$log" in chain_*) echo "--- $log (reported, not counted)";; *) echo "--- $log";; esac
+                echo "--- $log"
                 echo '```text'
                 if grep -q 'panicked at' "$log"; then
                   echo 'Panic messages (how many tests | message):'
