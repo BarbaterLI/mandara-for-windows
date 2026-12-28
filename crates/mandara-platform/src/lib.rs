@@ -62,6 +62,7 @@ impl From<std::io::Error> for PlatformError {
 
 pub type Result<T> = std::result::Result<T, PlatformError>;
 
+pub mod audio;
 pub mod canvas;
 pub mod clipboard;
 pub mod display;
@@ -76,6 +77,7 @@ pub mod process;
 pub mod surface;
 pub mod system;
 
+pub use audio::{AudioEvent, AudioHost, AudioSession, Volume};
 pub use clipboard::{ClipboardHost, ImageBytes};
 pub use display::{DisplayEvent, DisplayHost, DisplayInfo};
 pub use fonts::{FontHost, InstalledFont};

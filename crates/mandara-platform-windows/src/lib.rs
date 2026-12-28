@@ -36,6 +36,7 @@
 #![cfg(windows)]
 
 pub mod appbar;
+pub mod audio;
 pub mod autostart;
 pub mod click_through;
 pub mod clipboard;
@@ -77,6 +78,8 @@ pub struct WindowsPlatform {
     reservations: Mutex<HashMap<String, appbar::AppBar>>,
     input_regions: Mutex<HashMap<usize, Vec<Rect>>>,
     events: Option<events::MessageWindow>,
+    /// The default output, opened on the first audio call.
+    audio: Mutex<Option<std::sync::Arc<audio::AudioState>>>,
 }
 
 impl WindowsPlatform {
@@ -85,6 +88,7 @@ impl WindowsPlatform {
             reservations: Mutex::new(HashMap::new()),
             input_regions: Mutex::new(HashMap::new()),
             events: events::MessageWindow::new().ok(),
+            audio: Mutex::new(None),
         }
     }
 
