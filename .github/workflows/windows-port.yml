@@ -220,9 +220,6 @@ jobs:
           ref: refs/heads/windows-port
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      # GPUI's Windows manifest needs the SDK's resource compiler, which the
-      # plain shell's PATH does not name.
-      - uses: ilammy/msvc-dev-cmd@v1
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -288,9 +285,6 @@ jobs:
           ref: refs/heads/windows-port
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      # GPUI's Windows manifest needs the SDK's resource compiler, which the
-      # plain shell's PATH does not name.
-      - uses: ilammy/msvc-dev-cmd@v1
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true

@@ -610,7 +610,10 @@ one 378-byte JPEG a unit test embeds (`examples/image/`). Not vendored:
 examples, benches, docs, integration tests and the Windows resources (only
 read on Windows). The dev-dependencies only examples, doc tests and benches use
 (`gpui_platform`, `reqwest_client`, `bench_metrics`) are dropped; the rest are
-kept for the library tests.
+kept for the library tests. For the Windows port, `resources/windows/`
+(`gpui.rc`, `gpui.manifest.xml`) is vendored too, unchanged: `gpui_platform`
+turns on `windows-manifest` there and `build.rs` embeds the manifest, which
+needs the files in place.
 
 ## N. `test-support` omits X11 (`Cargo.toml`)
 
