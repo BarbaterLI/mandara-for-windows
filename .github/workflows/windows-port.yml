@@ -101,14 +101,15 @@ jobs:
             echo "windows-port: sync FAILED @ $SHORT"
             echo
             echo '```text'
-            git status --short | head -n 40
+            git status --short | head -n 40 || true
             echo '--- fmt'
-            tail -n 60 fmt.log 2>/dev/null
+            tail -n 60 fmt.log 2>/dev/null || echo "(no fmt log)"
             echo '--- lock'
-            tail -n 40 lock.log 2>/dev/null
+            tail -n 40 lock.log 2>/dev/null || echo "(no lock log)"
             echo '```'
           } > body.md
-          gh issue create --title "windows-port: sync FAILED @ $SHORT" --body-file body.md
+          # A report that cannot reach the issues still reaches the job log.
+          gh issue create --title "windows-port: sync FAILED @ $SHORT" --body-file body.md || { echo "the issue could not be created; the report:"; cat body.md; }
 
   workspace:
     name: "whole workspace: clippy and tests (ubuntu-24.04)"

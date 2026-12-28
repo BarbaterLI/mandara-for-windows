@@ -4572,6 +4572,7 @@ version = "0.1.0"
 dependencies = [
  "mandara-platform",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
