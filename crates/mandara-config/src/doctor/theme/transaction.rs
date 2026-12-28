@@ -263,6 +263,11 @@ mod tests {
         fs,
     };
 
+    /// The file Windows' write lock keeps in a folder (Linux and FreeBSD lock
+    /// the folder itself, which leaves no file).
+    const WRITE_LOCK_FILE: &str = ".mandara-write-lock";
+
+
     struct Check<'a> {
         native: &'a Path,
         generated: &'a Path,
@@ -662,7 +667,12 @@ mod tests {
         assert!(format!("{error:#}").contains("stopped while waiting"));
         assert_eq!(fs::read_to_string(&native).unwrap(), "old native");
         assert_eq!(fs::read_to_string(&generated).unwrap(), "old generated");
-        let mut left: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            // Windows' write lock stays as a file in the folder
+            .filter(|name| name != WRITE_LOCK_FILE)
+            .collect();
         left.sort();
         assert_eq!(left, ["generated", "native"], "no backup and no journal");
     }

@@ -1796,12 +1796,15 @@ mod tests {
         assert!(ConfigStore::open(&path).unwrap().repaired().unwrap().announced());
     }
 
-    /// The folder's entries besides the file Windows' write lock keeps
-    /// (Linux and FreeBSD lock the folder itself, which leaves no file).
+    /// The file Windows' write lock keeps in a folder (Linux and FreeBSD lock
+    /// the folder itself, which leaves no file).
+    const WRITE_LOCK_FILE: &str = ".mandara-write-lock";
+
+    /// The folder's entries besides [`WRITE_LOCK_FILE`].
     fn entries_beside_the_lock(dir: &Path) -> usize {
         fs::read_dir(dir)
             .unwrap()
-            .filter(|entry| entry.as_ref().unwrap().file_name() != ".mandara-write-lock")
+            .filter(|entry| entry.as_ref().unwrap().file_name() != WRITE_LOCK_FILE)
             .count()
     }
 
