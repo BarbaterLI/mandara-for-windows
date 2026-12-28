@@ -19,6 +19,10 @@ pub fn identity(row: &Binding) -> Option<Identity> {
     if row.read_only.is_some() && row.scope.contains(['$', '`']) {
         return None;
     }
+    #[cfg(windows)]
+    { let _ = row; None }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
     use xkbcommon::xkb;
     let value = |label| {
         row.fields
@@ -48,9 +52,10 @@ pub fn identity(row: &Binding) -> Option<Identity> {
             .iter()
             .any(|field| field.label == "Flags" && field.value == "-release"),
     })
+    }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
     #[test]

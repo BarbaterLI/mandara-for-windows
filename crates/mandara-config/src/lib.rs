@@ -1,6 +1,9 @@
 //! Mandara configuration: the TOML schema, the reactive [`ConfigStore`] with
 //! its file watcher, and XDG [`paths`].
 
+use std::path::Path;
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod admin;
 pub mod alerts;
 pub mod app_themes;
@@ -66,7 +69,7 @@ pub mod widget_text;
 pub mod window_motion;
 pub mod workflow;
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod river_check;
 #[cfg(test)]
 mod validator_tests;
@@ -75,3 +78,20 @@ pub use motion::MotionConfig;
 pub use schema::*;
 pub use store::{ConfigStore, ConfigWatcher, ReloadOutcome, Repaired, write_atomic};
 pub mod agent;
+
+/// A link at `link` to `target`, made the way the platform makes links:
+/// one kind of link on Linux and FreeBSD; a file's or a folder's on
+/// Windows (which takes the right to make them, and an error without it).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(crate) fn make_link(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+pub(crate) fn make_link(target: &Path, link: &Path) -> std::io::Result<()> {
+    if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+}

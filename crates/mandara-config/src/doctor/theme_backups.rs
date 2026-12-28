@@ -64,7 +64,7 @@ fn canonical_number(value: &str) -> bool {
         && (value == "0" || !value.starts_with('0'))
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
     #[test]

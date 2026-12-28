@@ -69,6 +69,7 @@ impl CompositorCheck for River {
 pub(super) fn check(version_text: &str, init: &Path, mandara_chords: &[String], mandara_bin: &str) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let read_only = |d: Diagnostic| Diagnostic { read_only: true, ..d };
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     let file = init.display().to_string();
     if let Some((major, minor)) = crate::compositor::parse_version(version_text)
         && (major, minor) >= RIVER_NON_CLASSIC
@@ -77,6 +78,7 @@ pub(super) fn check(version_text: &str, init: &Path, mandara_chords: &[String], 
         out.push(read_only(Diagnostic::new(Severity::Error, tf("River {version} runs window management in a separate program and no longer has the river-control and river-status protocols, so Mandara can't show or switch its tags, send its binds or follow its windows. Mandara works with River's classic line (0.3, packaged as river-classic).", &[("version", &version)])).kind(DiagKind::Other).key("river-control")));
     }
     let Ok(text) = std::fs::read_to_string(init) else { return out };
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let executable = std::fs::metadata(init).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);

@@ -1,9 +1,6 @@
 //! The non-executing subset of Sway's word expansion, bounded before copying.
 
-use std::{
-    ffi::OsString,
-    os::unix::ffi::{OsStrExt as _, OsStringExt as _},
-};
+use std::ffi::{OsStr, OsString};
 
 use anyhow::{Result, ensure};
 
@@ -51,7 +48,7 @@ impl Words {
             mandara_i18n::t("The shortcut configuration is too large to edit.")
         );
         self.words
-            .push(OsString::from_vec(std::mem::take(&mut self.word)));
+            .push(super::from_units(std::mem::take(&mut self.word)));
         self.started = false;
         Ok(())
     }
@@ -112,7 +109,7 @@ pub(super) fn expand(
     ensure!(
         environment
             .value("IFS")
-            .is_none_or(|ifs| ifs.as_bytes() == b" \t\n"),
+            .is_none_or(|ifs| super::units(ifs.as_ref()).as_ref() == b" \t\n"),
         unsupported()
     );
     // Sway removes unescaped quotes from arguments that begin with a quote
@@ -141,7 +138,7 @@ pub(super) fn expand(
                 escaped = false;
             }
         } else {
-            line.extend_from_slice(arg.as_bytes());
+            line.extend_from_slice(&super::units(OsStr::new(arg)));
         }
         super::sway_escape::argument(&mut line, start)?;
     }
@@ -195,7 +192,7 @@ pub(super) fn expand(
                     at += 1;
                 }
                 if let Some(value) = environment.value(name) {
-                    words.value(value.as_bytes(), quote.is_some())?;
+                    words.value(&super::units(value.as_ref()), quote.is_some())?;
                 }
             }
             (None, b'~') if !words.started => {
@@ -207,7 +204,7 @@ pub(super) fn expand(
                 let home = environment
                     .value("HOME")
                     .ok_or_else(|| anyhow::anyhow!(unsupported()))?;
-                for &b in home.as_bytes() {
+                for &b in super::units(home.as_ref()).iter() {
                     words.push(b, true)?;
                 }
             }
@@ -255,7 +252,7 @@ mod tests {
         for unsafe_path in ["$(touch marker)", "`touch marker`", "${FILES:-other}"] {
             assert!(expand(unsafe_path, &environment, 10).is_err());
         }
-        let bytes = OsString::from_vec(vec![b'a', 0xff, b'b']);
+        let bytes = super::super::from_units(vec![b'a', 0xff, b'b']);
         let environment = IncludeEnvironment::captured([("FILE".into(), bytes.clone())]);
         assert_eq!(expand("$FILE", &environment, 1).unwrap(), [bytes]);
         assert!(expand("$FILE $FILE", &environment, 1).is_err());

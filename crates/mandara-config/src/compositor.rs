@@ -3724,9 +3724,36 @@ fn glob_path_bounded_from(directory: &Path, pattern: &Path, limit: usize) -> Res
     Ok(found)
 }
 
+/// The bytes a path is handled as by the parsers that split and splice
+/// it: the path's own on Linux and FreeBSD; on Windows, where a path is
+/// UTF-16, its UTF-8 text (a lone surrogate, which no parsed text holds,
+/// is lost).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(super) fn units(path: &std::ffi::OsStr) -> std::borrow::Cow<'_, [u8]> {
+    use std::os::unix::ffi::OsStrExt as _;
+    std::borrow::Cow::Borrowed(path.as_bytes())
+}
+
+#[cfg(windows)]
+pub(super) fn units(path: &std::ffi::OsStr) -> std::borrow::Cow<'_, [u8]> {
+    std::borrow::Cow::Owned(path.to_string_lossy().into_owned().into_bytes())
+}
+
+/// A path back from its [`units`].
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub(super) fn from_units(units: Vec<u8>) -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt as _;
+    std::ffi::OsString::from_vec(units)
+}
+
+#[cfg(windows)]
+pub(super) fn from_units(units: Vec<u8>) -> std::ffi::OsString {
+    std::ffi::OsString::from(String::from_utf8_lossy(&units).into_owned())
+}
+
 fn unescape_glob_path(path: &Path) -> PathBuf {
-    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-    let mut bytes = path.as_os_str().as_bytes().iter().copied();
+    let path_units = units(path.as_os_str());
+    let mut bytes = path_units.iter().copied();
     let mut result = Vec::with_capacity(path.as_os_str().len());
     while let Some(byte) = bytes.next() {
         result.push(if byte == b'\\' {
@@ -3735,7 +3762,7 @@ fn unescape_glob_path(path: &Path) -> PathBuf {
             byte
         });
     }
-    std::ffi::OsString::from_vec(result).into()
+    from_units(result).into()
 }
 
 /// Shell glob match of one path component (`*` and `?`; hidden files only
@@ -5712,6 +5739,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn mango_toml_conflicts_keep_native_modes_and_generated_include_context() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("config.toml");
@@ -7319,6 +7347,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn include_patterns_do_not_expand_the_literal_parent_directory() {
         use std::os::unix::ffi::OsStringExt as _;
         let directory = tempfile::tempdir().unwrap();
@@ -7611,6 +7640,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
     /// init with the user's own maps; each must be accepted without a
     /// word, and taking Mandara's own binds and rules back must be too.
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn river_itself_accepts_the_commands() {
         let existing = parse_chords(Target::River, RIVER_INIT);
         let existing: Vec<&str> = existing.iter().map(String::as_str).collect();

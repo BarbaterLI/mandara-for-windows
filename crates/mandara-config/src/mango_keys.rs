@@ -16,15 +16,20 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use xkbcommon::xkb;
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 /// The layout MangoWM falls back to (its `xkb_fallback_rules`).
 const FALLBACK_LAYOUT: &str = "us";
 
-/// Keyboard-name and keycode checks need libxkbcommon even without a GUI.
+/// Keyboard-name and keycode checks need libxkbcommon even without a GUI
+/// (Linux and FreeBSD's library: nowhere else are key names resolved).
 pub fn is_available() -> bool {
-    xkb::is_available()
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    { xkb::is_available() }
+    #[cfg(windows)]
+    { false }
 }
 /// One spelling per keysym, lowercased: every compositor matches binds by
 /// keysym (MangoWM's `binds`, Niri, Hyprland), and xkb names some keysyms
@@ -32,9 +37,14 @@ pub fn is_available() -> bool {
 /// Anything that isn't a keysym name (`mouse:272`, `WheelScrollDown`,
 /// `code:24`) stays as written.
 pub fn canonical_keysym(name: &str) -> String {
+    #[cfg(windows)]
+    { name.trim().to_ascii_lowercase() }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
     let name = name.trim();
     let sym = xkb::keysym_from_name(name, xkb::KEYSYM_CASE_INSENSITIVE);
     if sym.raw() == xkb::keysyms::KEY_NoSymbol { name.to_ascii_lowercase() } else { xkb::keysym_get_name(sym).to_ascii_lowercase() }
+    }
 }
 
 /// The prefix of a raw keycode key (`code:24`).
@@ -75,19 +85,28 @@ impl XkbRules {
     }
 }
 
-/// Resolves MangoWM key names to the key they bind.
+/// Resolves MangoWM key names to the key they bind (on Windows, without
+/// libxkbcommon, every name stays as written).
 pub struct MangoKeys {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     configured: Option<xkb::Keymap>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fallback: Option<xkb::Keymap>,
 }
 
 impl MangoKeys {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub fn new(rules: &XkbRules) -> Self {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let options = (!rules.options.is_empty()).then(|| rules.options.clone());
         let configured = xkb::Keymap::new_from_names(&ctx, &rules.rules, &rules.model, &rules.layout, &rules.variant, options, xkb::KEYMAP_COMPILE_NO_FLAGS);
         let fallback = xkb::Keymap::new_from_names(&ctx, "", "", FALLBACK_LAYOUT, "", None, xkb::KEYMAP_COMPILE_NO_FLAGS);
         Self { configured, fallback }
+    }
+
+    #[cfg(windows)]
+    pub fn new(_: &XkbRules) -> Self {
+        Self {}
     }
 
     /// The `us` layout alone, MangoWM's own default.
@@ -98,6 +117,11 @@ impl MangoKeys {
     /// The canonical name of `key` as a plain `bind` (or, with
     /// `keysym_only`, a `binds`) sees it: lowercased, and for keycode binds
     /// the first keysym of the key it lands on.
+    #[cfg(windows)]
+    pub fn canonical(&self, key: &str, _keysym_only: bool) -> String {
+        key.trim().to_ascii_lowercase()
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     pub fn canonical(&self, key: &str, keysym_only: bool) -> String {
         let key = key.trim();
         let lower = key.to_ascii_lowercase();
@@ -114,12 +138,14 @@ impl MangoKeys {
         self.keycode_for(sym).and_then(|code| self.name_of(code)).unwrap_or(lower)
     }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     /// The first keycode producing `sym`: the configured layouts in order,
     /// then `us` (MangoWM's `find_keycodes_for_keysym`).
     fn keycode_for(&self, sym: xkb::Keysym) -> Option<xkb::Keycode> {
         [self.configured.as_ref(), self.fallback.as_ref()].into_iter().flatten().find_map(|map| (0..map.num_layouts()).find_map(|layout| first_keycode(map, layout, sym)))
     }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     /// The keysym a keycode gives on the first layout's first level.
     fn name_of(&self, code: xkb::Keycode) -> Option<String> {
         let map = self.configured.as_ref().or(self.fallback.as_ref())?;
@@ -128,6 +154,7 @@ impl MangoKeys {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn first_keycode(map: &xkb::Keymap, layout: xkb::LayoutIndex, sym: xkb::Keysym) -> Option<xkb::Keycode> {
     (map.min_keycode().raw()..=map.max_keycode().raw()).map(xkb::Keycode::new).find(|&code| (0..map.num_levels_for_key(code, layout)).any(|level| map.key_get_syms_by_level(code, layout, level).contains(&sym)))
 }

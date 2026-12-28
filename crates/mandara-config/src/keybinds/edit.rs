@@ -121,10 +121,12 @@ impl PreparedEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn toml_aliases_keep_their_format_while_canonical_identity_still_guards_edits() {
+        use std::os::unix::fs::symlink;
         let directory = tempfile::tempdir().unwrap();
         let target = directory.path().join("dotfile");
         let alias = directory.path().join("config.toml");
@@ -229,7 +231,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_retargeted_symlink_is_stale_even_when_its_new_destination_has_identical_bytes() {
+        use std::os::unix::fs::symlink;
         let root = tempfile::tempdir().unwrap();
         let first = root.path().join("first.toml");
         let second = root.path().join("second.toml");

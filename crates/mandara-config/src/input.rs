@@ -2367,9 +2367,11 @@ pub(crate) mod tests {
 #[cfg(test)]
 mod dropin_tests {
     use super::tests::full;
-    use super::{
-        AccelProfile, ClickMethod, INPUT_OPTIONS, InputConfig, KeyboardLayout, ScrollMethod,
-    };
+    use super::{InputConfig, KeyboardLayout};
+    // The option table is walked by the test that runs the compositors' own
+    // checkers (Linux and FreeBSD).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    use super::{AccelProfile, ClickMethod, INPUT_OPTIONS, ScrollMethod};
     use crate::compositor::*;
 
     fn managed(config: &CompositorConfig) -> ManagedConfig<'_> {
@@ -2409,6 +2411,7 @@ mod dropin_tests {
 
     /// Every Studio → Input option on its own, with each of its values:
     /// `(INPUT_OPTIONS key, setter)`.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn single_options() -> Vec<(&'static str, InputConfig)> {
         type Set = fn(&mut InputConfig);
         let cases: Vec<(&str, Set)> = vec![
@@ -2554,6 +2557,7 @@ mod dropin_tests {
     /// [`INPUT_OPTIONS`] lists (so Studio's support notes are true), in
     /// that compositor's syntax, and never as an empty `key=` line.
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn every_option_alone_matches_its_support_and_syntax() {
         // A setting line: not blank, a comment, or bare section punctuation.
         let has_settings = |text: &str| {

@@ -74,15 +74,32 @@ impl Repaired {
     /// ([`Repaired::mark_announced`]). Whoever opened the file first (a
     /// setup check, Studio) made the copy; this says whether you heard.
     pub fn announced(&self) -> bool {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::metadata(&self.backup).is_ok_and(|meta| meta.permissions().mode() & 0o200 == 0)
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::metadata(&self.backup).is_ok_and(|meta| meta.permissions().mode() & 0o200 == 0)
+        }
+        // Windows has no mode bits: the copy's read-only flag says it.
+        #[cfg(windows)]
+        {
+            fs::metadata(&self.backup).is_ok_and(|meta| meta.permissions().readonly())
+        }
     }
 
     /// Records that you were told: the copy becomes read-only (it is never
     /// written again anyway), so no other file is needed to remember it.
     pub fn mark_announced(&self) -> std::io::Result<()> {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&self.backup, fs::Permissions::from_mode(0o400))
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(&self.backup, fs::Permissions::from_mode(0o400))
+        }
+        #[cfg(windows)]
+        {
+            let mut permissions = fs::metadata(&self.backup)?.permissions();
+            permissions.set_readonly(true);
+            fs::set_permissions(&self.backup, permissions)
+        }
     }
 }
 
@@ -1279,14 +1296,19 @@ fn remove_stale_parts(directory: &Path, copy_name: &str) {
     }
 }
 
-/// Unpublished config bytes stay private before final permissions are restored.
+/// Unpublished config bytes stay private before final permissions are
+/// restored (on Linux and FreeBSD by their mode; Windows has no mode bits
+/// to set).
 fn private_temporary(path: &Path) -> std::io::Result<fs::File> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
+    }
+    #[cfg(windows)]
+    {
+        fs::OpenOptions::new().write(true).create_new(true).open(path)
+    }
 }
 
 /// The file a chain of symlinks at `path` ends at (even when it doesn't
@@ -1467,6 +1489,7 @@ impl ConfigWatcher {
 #[cfg(test)]
 mod tests {
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn unpublished_configuration_is_never_group_or_world_readable() {
         use std::os::unix::fs::PermissionsExt as _;
         let root = tempfile::tempdir().unwrap();
@@ -2160,6 +2183,7 @@ mod tests {
     /// Dotfile managers symlink files like `mimeapps.list`: a write goes to
     /// the link's target, the link stays, and the mode is kept.
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn atomic_writes_follow_symlinks_and_keep_permissions() {
         use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
@@ -2204,6 +2228,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_queued_save_merges_into_a_retargeted_dotfile_without_touching_its_old_target() {
         let dir = tempfile::tempdir().unwrap();
         let old = dir.path().join("old.toml");
@@ -2602,6 +2627,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn watcher_follows_symlink_targets_and_retargeting() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
@@ -2650,6 +2676,7 @@ mod tests {
         assert!(got, "watcher did not fire");
     }
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn failed_unwatch_does_not_leave_retargeted_configuration_names_stale() {
         let root = tempfile::tempdir().unwrap();
         let old = root.path().join("old");

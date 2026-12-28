@@ -414,6 +414,7 @@ fn golden_outputs_parse_into_diagnostics() {
 /// River has no checker: the doctor reads `river -version` (as River
 /// 0.3.17 and 0.5.0 print it) and the init, and offers no edits.
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn river_checks_version_and_init() {
     let dir = tempfile::tempdir().unwrap();
     let init = dir.path().join("init");
@@ -1186,6 +1187,7 @@ fn mango_drop_in_writes_heal_or_roll_back() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn parallel_checkers_have_distinct_private_runtime_directories() {
     use std::os::unix::fs::PermissionsExt as _;
     let directories: Vec<_> = std::thread::scope(|scope| {
@@ -1335,6 +1337,7 @@ fn hold_a_check_open() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn no_checker_outlives_mandara() {
     use rustix::process::{Pid, Signal, kill_process};
     fn within(limit: Duration, done: impl Fn() -> bool) -> bool {

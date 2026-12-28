@@ -415,6 +415,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn scanning_follows_includes_deduplicates_symlinks_and_rejects_oversized_files() {
         use std::os::unix::fs::symlink;
         let dir = tempfile::tempdir().unwrap();
@@ -470,6 +471,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn lua_aliases_and_custom_names_keep_the_native_literal_parser() {
         use std::os::unix::fs::symlink;
         let dir = tempfile::tempdir().unwrap();
@@ -501,6 +503,7 @@ mod tests {
         );
     }
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_legacy_source_alias_cannot_change_the_editing_dialect() {
         use std::os::unix::fs::symlink;
         let directory = tempfile::tempdir().unwrap();

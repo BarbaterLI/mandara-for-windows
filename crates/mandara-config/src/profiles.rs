@@ -460,7 +460,7 @@ fn copy_tree(
             }
             Ok(_) => {}
             Err(_) if kind.is_symlink() => {
-                std::os::unix::fs::symlink(std::fs::read_link(&path)?, &dest)?
+                crate::make_link(&std::fs::read_link(&path)?, &dest)?
             }
             Err(error) => return Err(error),
         }
@@ -1241,6 +1241,7 @@ mod tests {
     }
 
     #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn backups_follow_symlinks_skip_generated_and_prune() {
         use std::os::unix::fs::symlink;
         let root = tempfile::tempdir().unwrap();

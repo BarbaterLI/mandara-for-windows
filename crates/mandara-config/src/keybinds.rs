@@ -11,6 +11,8 @@ mod kwin_settings;
 pub(crate) mod logical_lines;
 mod qt_keys;
 mod qt_sequence;
+/// Qt's XKB mapping table, read through libxkbcommon's names: Linux's and FreeBSD's.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod qt_xkb;
 pub mod river;
 mod scan;

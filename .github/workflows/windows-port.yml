@@ -286,7 +286,7 @@ jobs:
         run: |
           set -o pipefail
           failed=()
-          for spec in "-p mandara-theme"; do
+          for spec in "-p mandara-theme" "-p mandara-config"; do
             echo "::group::cargo clippy --locked --all-targets $spec"
             if ! cargo clippy --locked --all-targets $spec > "s1_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
               failed+=("$spec")

@@ -176,7 +176,7 @@ fn prepare(folder: &Path, text: &str, program: PathBuf) -> std::io::Result<Stage
         for sibling in siblings.flatten().take(MAX_SIBLINGS) {
             let name = sibling.file_name();
             if name != "config.toml" && name != "config.so" {
-                std::os::unix::fs::symlink(sibling.path(), config.join(name))?;
+                crate::make_link(&sibling.path(), &config.join(name))?;
             }
         }
     }

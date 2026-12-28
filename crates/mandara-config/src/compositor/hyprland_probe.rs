@@ -411,6 +411,7 @@ mod tests {
         );
     }
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn continued_includes_and_non_regular_glob_matches_keep_the_native_file_order() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("hyprland.conf");

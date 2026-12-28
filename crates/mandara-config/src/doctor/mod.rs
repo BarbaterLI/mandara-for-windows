@@ -855,6 +855,7 @@ fn run(
     extra: &[(&str, OsString)],
     done: &dyn Fn() -> bool,
 ) -> Result<Output, RunError> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     use std::os::unix::process::CommandExt as _;
     use std::process::{Command, Stdio};
     let (program, args) = argv.split_first().ok_or(RunError::NotFound)?;
@@ -867,8 +868,9 @@ fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(group.id())
         .env_clear();
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    cmd.process_group(group.id());
     for var in [
         "PATH",
         "HOME",
@@ -932,11 +934,37 @@ fn run(
 /// first in it is a guard that waits for the end of its input, which only
 /// this process holds: however Mandara ends, by Ctrl+C (which a group of its
 /// own doesn't get), a signal or a crash, the guard ends the whole group.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 struct Group {
     guard: std::process::Child,
     checker: Option<std::process::Child>,
 }
 
+/// The checker alone on Windows, which has no process groups (what it
+/// starts outlives it there): ended with the run.
+#[cfg(windows)]
+struct Group {
+    checker: Option<std::process::Child>,
+}
+
+#[cfg(windows)]
+impl Group {
+    fn new() -> std::io::Result<Self> {
+        Ok(Self { checker: None })
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(mut checker) = self.checker.take() {
+            let _ = checker.kill();
+            let _ = checker.wait();
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 impl Group {
     fn new() -> std::io::Result<Self> {
         use std::os::unix::process::CommandExt as _;
@@ -958,6 +986,7 @@ impl Group {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 impl Drop for Group {
     fn drop(&mut self) {
         // The guard isn't waited for yet, so the number is still this group's.
@@ -969,12 +998,80 @@ impl Drop for Group {
     }
 }
 
-/// One output of a checker, read without ever waiting for it.
+/// One output of a checker, read without ever waiting for it: through a
+/// non-blocking pipe on Linux and FreeBSD, and on Windows, whose pipes
+/// block, through a reader thread that takes what comes as it comes.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 struct Pipe {
     pipe: Option<std::fs::File>,
     bytes: Vec<u8>,
 }
 
+#[cfg(windows)]
+struct Pipe {
+    taken: Option<std::sync::Arc<std::sync::Mutex<Shared>>>,
+    bytes: Vec<u8>,
+}
+
+/// What the reader thread has of the pipe so far, and whether it closed.
+#[cfg(windows)]
+struct Shared {
+    data: Vec<u8>,
+    closed: bool,
+}
+
+#[cfg(windows)]
+impl Pipe {
+    fn new(pipe: Option<impl Into<std::os::windows::io::OwnedHandle>>) -> std::io::Result<Self> {
+        let Some(pipe) = pipe.map(|pipe| std::fs::File::from(pipe.into())) else {
+            return Ok(Self { taken: None, bytes: Vec::new() });
+        };
+        let taken = std::sync::Arc::new(std::sync::Mutex::new(Shared { data: Vec::new(), closed: false }));
+        let theirs = std::sync::Arc::clone(&taken);
+        std::thread::Builder::new().spawn(move || {
+            use std::io::Read as _;
+            let mut pipe = pipe;
+            let mut chunk = [0u8; PIPE_CHUNK];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Ok(mut shared) = theirs.lock() {
+                            shared.data.extend_from_slice(&chunk[..n]);
+                        }
+                    }
+                }
+            }
+            if let Ok(mut shared) = theirs.lock() {
+                shared.closed = true;
+            }
+        })?;
+        Ok(Self { taken: Some(taken), bytes: Vec::new() })
+    }
+
+    /// Takes what is there now. Past [`MAX_OUTPUT`] the rest is dropped, so
+    /// the checker can still finish.
+    fn read(&mut self) {
+        let Some(taken) = self.taken.clone() else { return };
+        let Ok(mut shared) = taken.lock() else { return };
+        let room = MAX_OUTPUT.saturating_sub(self.bytes.len());
+        let take = shared.data.len().min(room);
+        drop(shared.data.split_off(take));
+        self.bytes.extend_from_slice(&shared.data);
+        shared.data.clear();
+        let closed = shared.closed;
+        drop(shared);
+        if closed {
+            self.taken = None;
+        }
+    }
+
+    fn text(self) -> String {
+        String::from_utf8_lossy(&self.bytes).into_owned()
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 impl Pipe {
     fn new(pipe: Option<impl Into<std::os::fd::OwnedFd>>) -> std::io::Result<Self> {
         let pipe = pipe.map(|pipe| std::fs::File::from(pipe.into()));
@@ -1024,12 +1121,20 @@ pub(crate) struct PrivateDir(tempfile::TempDir);
 
 impl PrivateDir {
     pub(crate) fn new() -> std::io::Result<Self> {
-        use std::os::unix::fs::PermissionsExt as _;
-        tempfile::Builder::new()
-            .prefix("mandara-doctor-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()
-            .map(Self)
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            tempfile::Builder::new()
+                .prefix("mandara-doctor-")
+                .permissions(std::fs::Permissions::from_mode(0o700))
+                .tempdir()
+                .map(Self)
+        }
+        // Windows has no mode bits to set.
+        #[cfg(windows)]
+        {
+            tempfile::Builder::new().prefix("mandara-doctor-").tempdir().map(Self)
+        }
     }
 
     pub(crate) fn path(&self) -> &Path {

@@ -308,6 +308,7 @@ $load $quoted
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn included_aliases_resolve_children_beside_the_canonical_source() {
         use std::os::unix::fs::symlink;
         let directory = tempfile::tempdir().unwrap();

@@ -65,6 +65,7 @@ mod tests {
         Err(io::Error::other("injected directory sync failure"))
     }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn a_matching_flush_retries_sync_before_clearing_dirty_without_republishing() {
         use super::super::ConfigStore;
@@ -103,6 +104,7 @@ mod tests {
         assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
     }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn a_discarded_background_save_cannot_be_acknowledged_by_an_unsynced_reload() {
         use super::super::ConfigStore;
@@ -142,6 +144,7 @@ mod tests {
         assert!(!reader.is_dirty());
     }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn a_clean_reload_queued_before_a_failed_save_cannot_acknowledge_it() {
         use super::super::ConfigStore;

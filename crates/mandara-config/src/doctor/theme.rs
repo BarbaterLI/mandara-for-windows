@@ -367,6 +367,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn rejected_edits_keep_the_original_target_and_symlink() {
         let root = tempfile::tempdir().unwrap();
         let target = root.path().join("real");
@@ -406,6 +407,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_retargeted_symlink_keeps_both_files_even_when_their_text_matches() {
         let root = tempfile::tempdir().unwrap();
         let old = root.path().join("old");
@@ -440,6 +442,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "personal");
     }
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn failed_rollback_reports_the_live_diagnostic_and_pre_edit_backup() {
         use std::os::unix::fs::PermissionsExt as _;
         let root = tempfile::tempdir().unwrap();
@@ -478,6 +481,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn backup_sync_uses_the_links_directory_and_precedes_any_config_edit() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("links");

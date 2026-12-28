@@ -77,6 +77,7 @@ fn mango_config_format_follows_native_extensions_and_sniffing() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn include_backups_preserve_existing_legacy_backup_symlinks() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("config.toml");
@@ -181,6 +182,7 @@ fn mango_seed_copies_both_system_formats_once_and_can_be_undone() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn mango_seed_keeps_existing_and_broken_symlink_configs() {
     let directory = tempfile::tempdir().unwrap();
     let home = directory.path().join("home");

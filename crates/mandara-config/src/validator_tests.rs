@@ -281,6 +281,7 @@ fn sway_validates_every_dropin() {
 /// config (with and without colours) goes to a headless River through
 /// riverctl and must be accepted (see `river_check`).
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn river_accepts_every_command_set() {
     // One River session, as the shell syncs: each set takes the previous
     // one's binds and rules back first.

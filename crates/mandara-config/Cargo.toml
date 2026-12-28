@@ -25,12 +25,14 @@ kdl = { workspace = true, features = ["span"] }
 roxmltree.workspace = true
 ron.workspace = true
 full_moon.workspace = true
-rustix.workspace = true
-
-# MangoWM resolves bind keys to keycodes; conflict checks must too.
-xkbcommon = { workspace = true }
 
 tempfile.workspace = true
+# The non-blocking opens of configuration files and the checker runner's
+# process groups (rustix), and the key names conflict checks resolve through
+# (libxkbcommon): Linux's and FreeBSD's.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+rustix.workspace = true
+xkbcommon = { workspace = true }
 
 [lints]
 workspace = true

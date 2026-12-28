@@ -227,6 +227,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn service_serialization_keeps_original_comments_symlinks_and_a_pre_request_backup() {
         use std::os::unix::fs::symlink;
         let directory = tempfile::tempdir().unwrap();

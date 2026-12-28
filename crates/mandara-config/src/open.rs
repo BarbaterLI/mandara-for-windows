@@ -450,8 +450,16 @@ pub fn trash_files_dir() -> PathBuf {
 /// Creates the trash folder (and `Trash/`) private to the user when
 /// missing, as the Trash spec's implementations do.
 pub fn ensure_trash_files(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt as _;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+    }
+    // Windows has no mode bits to set: the folder alone.
+    #[cfg(windows)]
+    {
+        std::fs::DirBuilder::new().recursive(true).create(dir)
+    }
 }
 
 // ── The decision ────────────────────────────────────────────────────────────
@@ -738,9 +746,12 @@ mod tests {
         assert_eq!(plan_trash(&bare, "", |_| false, &files), Err(OpenError::NoFileManager));
         assert!(!files.exists());
         ensure_trash_files(&files).unwrap();
-        use std::os::unix::fs::PermissionsExt as _;
-        for dir in [files.as_path(), files.parent().unwrap()] {
-            assert_eq!(std::fs::metadata(dir).unwrap().permissions().mode() & 0o777, 0o700, "{}", dir.display());
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            for dir in [files.as_path(), files.parent().unwrap()] {
+                assert_eq!(std::fs::metadata(dir).unwrap().permissions().mode() & 0o777, 0o700, "{}", dir.display());
+            }
         }
         ensure_trash_files(&files).unwrap();
     }

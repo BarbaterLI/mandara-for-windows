@@ -108,6 +108,11 @@ fn chord(value: &str) -> bool {
 }
 
 pub fn normalized(value: &str, primary_mod_is_alt: bool) -> Option<String> {
+    // A keysym's name is libxkbcommon's to tell (Linux and FreeBSD).
+    #[cfg(windows)]
+    { let _ = (value, primary_mod_is_alt); None }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
     let (modifiers, symbol) = parsed(value, primary_mod_is_alt)?;
     let key = xkbcommon::xkb::keysym_get_name(xkbcommon::xkb::Keysym::new(symbol?));
     Some(crate::compositor::chord(
@@ -121,6 +126,7 @@ pub fn normalized(value: &str, primary_mod_is_alt: bool) -> Option<String> {
         .filter_map(|(mask, name)| (modifiers & mask != 0).then_some(name)),
         &key.to_ascii_lowercase(),
     ))
+    }
 }
 
 pub(super) fn validate(before: &Binding, after: &Binding) -> Result<()> {

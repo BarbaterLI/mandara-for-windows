@@ -198,11 +198,14 @@ fn resolve_wallpaper_dir(configured: &str, default: PathBuf, exists: impl Fn(&Pa
 /// files in. Root creates it when Mandara Login is installed or its config
 /// is applied ([`ensure_login_wallpaper_dir`]); the shell copies your
 /// wallpaper in as `<user>.jpg`.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub const LOGIN_WALLPAPER_DIR: &str = "/var/lib/mandara-login/wallpapers";
 /// Sticky and writable by everyone.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub const LOGIN_WALLPAPER_DIR_MODE: u32 = 0o1777;
 
 /// Creates [`LOGIN_WALLPAPER_DIR`] under `root` (root only).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn ensure_login_wallpaper_dir(root: &Path) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = root.join(LOGIN_WALLPAPER_DIR.trim_start_matches('/'));
@@ -213,6 +216,7 @@ pub fn ensure_login_wallpaper_dir(root: &Path) -> std::io::Result<PathBuf> {
 
 /// The file the shell shares `user`'s wallpaper as, in `dir`: `<user>.jpg`,
 /// or `<user>.<uid>.jpg` when someone else already took that name.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn login_wallpaper_target(dir: &Path, user: &str, uid: u32) -> PathBuf {
     let plain = dir.join(format!("{user}.jpg"));
     match std::fs::symlink_metadata(&plain) {
@@ -224,6 +228,7 @@ pub fn login_wallpaper_target(dir: &Path, user: &str, uid: u32) -> PathBuf {
 /// `user`'s shared wallpaper in `dir`, as Mandara Login reads it: a regular
 /// file (never a link) named `<user>.jpg` or `<user>.<…>.jpg` and owned by
 /// `uid`, so nobody can put a picture under someone else's name.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn shared_login_wallpaper(dir: &Path, user: &str, uid: u32) -> Option<PathBuf> {
     use std::os::unix::fs::MetadataExt as _;
     let named = |n: &str| n == format!("{user}.jpg") || (n.starts_with(&format!("{user}.")) && n.ends_with(".jpg") && !n.starts_with('.'));
@@ -262,6 +267,11 @@ pub fn running_image() -> std::io::Result<PathBuf> {
     {
         std::env::current_exe()
     }
+    // Windows names the file the image was loaded from, replaced or not.
+    #[cfg(windows)]
+    {
+        std::env::current_exe()
+    }
 }
 
 #[cfg(test)]
@@ -270,6 +280,7 @@ mod tests {
 
     /// Only the person's own regular file counts as their login wallpaper.
     #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn shared_login_wallpapers_belong_to_their_owner() {
         use std::os::unix::fs::MetadataExt as _;
         let dir = tempfile::tempdir().unwrap();

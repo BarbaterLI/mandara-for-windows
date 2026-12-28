@@ -121,6 +121,7 @@ mod tests {
         );
     }
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn config_variables_and_inherited_submaps_follow_includes_and_reassignments() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("hyprland.conf");

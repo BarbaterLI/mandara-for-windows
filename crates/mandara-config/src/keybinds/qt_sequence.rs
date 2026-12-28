@@ -14,8 +14,13 @@ const MODIFIERS: [(&str, i32); 5] = [
     ("Num", 0x20000000),
 ];
 
-/// Compare native Qt sequences with shell bindings using Qt's XKB mapping.
+/// Compare native Qt sequences with shell bindings using Qt's XKB mapping
+/// (libxkbcommon's: on Windows no Qt sequence compares).
 pub fn keybind(binding: &crate::compositor::Keybind) -> Option<i32> {
+    #[cfg(windows)]
+    { let _ = binding; None }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
     use xkbcommon::xkb;
     let name = binding.keysym();
     let symbol = xkb::keysym_from_name(&name, xkb::KEYSYM_CASE_INSENSITIVE);
@@ -57,6 +62,7 @@ pub fn keybind(binding: &crate::compositor::Keybind) -> Option<i32> {
         };
     }
     Some(key)
+    }
 }
 
 pub fn sequence(value: &str) -> Result<[i32; STROKES]> {

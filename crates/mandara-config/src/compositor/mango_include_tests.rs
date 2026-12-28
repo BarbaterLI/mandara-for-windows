@@ -76,7 +76,9 @@ fn native_variable_expansion_preserves_unknown_names_without_recursive_expansion
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn toml_variables_keep_scalar_spelling_and_native_byte_limits() {
+    use std::os::unix::ffi::OsStrExt as _;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("config.toml");
     std::fs::write(&root, "").unwrap();
@@ -122,6 +124,7 @@ fn cycles_and_include_budgets_fail_closed() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn relocation_checks_nested_optional_targets_and_preserves_absolute_targets() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("system/config.conf");

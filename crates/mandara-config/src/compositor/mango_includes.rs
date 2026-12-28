@@ -6,7 +6,6 @@ use std::{
     borrow::Cow,
     collections::BTreeSet,
     ffi::{OsStr, OsString},
-    os::unix::ffi::{OsStrExt as _, OsStringExt as _},
     path::{Path, PathBuf},
 };
 
@@ -165,7 +164,8 @@ impl<'a> Walk<'a> {
             boundary -= 1;
         }
         let mut expanded = self.variables.expand_config(&raw[..boundary])?;
-        expanded.push(OsStr::from_bytes(&raw.as_bytes()[boundary..end]));
+        let raw_units = super::units(OsStr::new(raw.as_ref()));
+        expanded.push(super::from_units(raw_units[boundary..end].to_vec()));
         self.store_variable(name, expanded)
     }
 
@@ -227,18 +227,18 @@ impl<'a> Walk<'a> {
 
     fn resolve(&self, root: &Path, raw: &OsStr) -> Result<PathBuf> {
         // Only ./ is relative to the primary config; bare paths use MangoWM's cwd.
-        let native = if let Some(relative) = raw.as_bytes().strip_prefix(b"./") {
+        let native = if let Some(relative) = super::units(OsStr::new(raw)).strip_prefix(b"./") {
             root.parent()
                 .unwrap_or(Path::new("."))
-                .join(OsStr::from_bytes(relative))
+                .join(super::from_units(relative.to_vec()))
         } else if Path::new(raw).starts_with("~") {
             self.environment.resolve(&self.cwd, raw)?
         } else {
             PathBuf::from(raw)
         };
-        let mut bytes = native.into_os_string().into_vec();
+        let mut bytes = super::units(native.as_os_str()).into_owned();
         bytes.truncate(PATH_BYTES - 1);
-        let native = PathBuf::from(OsString::from_vec(bytes));
+        let native = PathBuf::from(super::from_units(bytes));
         Ok(if native.is_absolute() {
             native
         } else {

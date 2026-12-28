@@ -7,13 +7,19 @@ use mandara_i18n::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Identity(u8, u32);
 
+/// The keysym a COSMIC key names (libxkbcommon's table: none on Windows).
 pub(crate) fn keysym(name: &str) -> u32 {
+    #[cfg(windows)]
+    { let _ = name; 0 }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
     use xkbcommon::xkb;
     let exact = xkb::keysym_from_name(name, xkb::KEYSYM_NO_FLAGS).raw();
     if exact == 0 {
         xkb::keysym_from_name(name, xkb::KEYSYM_CASE_INSENSITIVE).raw()
     } else {
         exact
+    }
     }
 }
 
