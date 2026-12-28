@@ -3888,9 +3888,29 @@ fn mango_existing_chords(root: &Path, keys: &mango_keys::MangoKeys) -> BTreeSet<
     .unwrap_or_default()
 }
 
-/// A file Mandara generates (`…/mandara/generated/…`).
+/// A file Mandara generates (`…/mandara/generated/…`): the two names as
+/// path components, so the platform's separator does not matter.
 pub fn is_generated(path: &Path) -> bool {
-    path.to_string_lossy().contains("/mandara/generated/")
+    const FOLDER: [&str; 2] = ["mandara", "generated"];
+    let components: Vec<_> = path.components().collect();
+    components.windows(3).enumerate().any(|(index, window)| {
+        // Not a relative `mandara/generated/…` at the very start.
+        index > 0
+            && window[0].as_os_str() == FOLDER[0]
+            && window[1].as_os_str() == FOLDER[1]
+    })
+}
+
+/// The include line with the separators Windows writes in the generated
+/// file's path, and the escapes of a TOML basic string, read as the one
+/// kind (`mandara/generated/`); Linux and FreeBSD have no other spelling.
+#[cfg(windows)]
+fn slash_spelling(line: &str) -> String {
+    line.replace("\\\\", "\\").replace('\\', "/")
+}
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn slash_spelling(line: &str) -> &str {
+    line
 }
 
 /// Hyprland's modifier parsing: it looks for each modifier's name anywhere
@@ -4588,10 +4608,11 @@ fn include_installed_at(target: Target, config: &Path) -> bool {
     std::fs::read_to_string(config)
         .map(|t| {
             t.lines().any(|l| {
+                let line = slash_spelling(l);
                 !l.trim_start().starts_with(['#', '/'])
                     && !l.trim_start().starts_with("--")
-                    && l.contains("mandara/generated/")
-                    && l.contains(&needle_name)
+                    && line.contains("mandara/generated/")
+                    && line.contains(&needle_name)
             })
         })
         .unwrap_or(false)
@@ -6295,6 +6316,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn mango_conflicts_follow_keycodes_and_key_modes() {
         let dir = tempfile::tempdir().unwrap();
@@ -6920,6 +6942,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
 
     /// Hyprland 0.57 loads `require("./dir/mod")` as written, then with
     /// `.lua`, then its `init.lua`. What isn't there is skipped.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn hyprland_requires_resolve_like_hyprland() {
         let dir = tempfile::tempdir().unwrap();
@@ -7047,6 +7070,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
 
     /// What sway 1.12 loaded for each line (`sway --validate --verbose`,
     /// its "Loading config from" lines, in a container).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn sway_includes_expand_like_sway() {
         let dir = tempfile::tempdir().unwrap();

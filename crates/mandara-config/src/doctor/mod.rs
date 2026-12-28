@@ -411,10 +411,14 @@ impl ParseContext {
         if tail == name && (joined.exists() || self.files.contains(&joined)) {
             return joined;
         }
+        // The tree's paths are compared with the tail as text, separator
+        // for separator: a checker names included files with `/`, which
+        // Windows does not use.
+        let slashed = |text: &str| text.replace('\\', "/");
         if let Some(f) = self
             .files
             .iter()
-            .find(|f| f.to_string_lossy().ends_with(tail) && !tail.is_empty())
+            .find(|f| !tail.is_empty() && slashed(&f.to_string_lossy()).ends_with(&slashed(tail)))
         {
             return f.clone();
         }
