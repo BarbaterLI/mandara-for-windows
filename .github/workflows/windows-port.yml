@@ -39,7 +39,7 @@ permissions:
   issues: write
 
 env:
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
 
 jobs:
@@ -178,7 +178,7 @@ jobs:
             if [ -f clippy.log ]; then
               echo 'Clippy diagnostics (unique):'
               echo '```text'
-              grep -E ': (error|warning)(\[E[0-9]+\])?: ' clippy.log | sort -u | cut -c1-240 | head -n 200
+              grep -E ': (error|warning)(\[E[0-9]+\])?: |^error: |^warning: ' clippy.log | sort -u | cut -c1-240 | head -n 200
               echo '```'
               echo
             fi
@@ -312,12 +312,26 @@ jobs:
           {
             echo "$TITLE"
             echo
+            echo 'Test totals:'
             echo '```text'
-            grep -E '^    (Checking|Compiling) mandara|^error(\[E[0-9]+\])?: |^test result|FAILED|panicked at' s1.log | cut -c1-240 | head -n 160
-            echo
-            echo '--- tail'
-            tail -n 60 s1.log | cut -c1-200
+            grep -E '^test result' s1.log | cut -c1-200 | head -n 30
             echo '```'
+            echo
+            shown=0
+            for log in s1*.log; do
+              [ -f "$log" ] || continue
+              if grep -qE 'FAILED|error(\[E[0-9]+\])?: |panicked at|test failed' "$log"; then
+                shown=$((shown + 1))
+                [ "$shown" -gt 6 ] && { echo "(further logs only in the job output)"; break; }
+                echo "--- $log"
+                echo '```text'
+                grep -E 'error(\[E[0-9]+\])?: |^error: |^ *--> |panicked at|^  left:|^ right:|assertion|FAILED|test failed|^test .* FAILED' "$log" | cut -c1-200 | head -n 30
+                echo '... tail'
+                tail -n 8 "$log" | cut -c1-200
+                echo '```'
+                echo
+              fi
+            done
           } > body.md
           if [ "$STATUS" = "failure" ]; then
             gh issue create --title "$TITLE" --body-file body.md
