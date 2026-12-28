@@ -138,6 +138,7 @@ mod tests {
     use super::*;
 
     #[test]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn switch_blocks_requests() {
         let _switch = switching();
         set(true);

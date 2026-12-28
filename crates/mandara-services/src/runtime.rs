@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use async_executor::Executor;
 use async_lock::Mutex;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use zbus::Connection;
 
 /// Executor threads. Two, so one slow task can never freeze every service.
@@ -43,7 +44,9 @@ const UNBLOCK_NAME: &str = "mandara-unblock";
 
 static EXECUTOR: Executor<'static> = Executor::new();
 static START: Once = Once::new();
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 static SESSION: Mutex<Option<Connection>> = Mutex::new(None);
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 static SYSTEM: Mutex<Option<Connection>> = Mutex::new(None);
 
 thread_local! {
@@ -164,6 +167,7 @@ impl Backoff {
 }
 
 /// Drives a connection built without its internal executor on the runtime.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn drive(conn: &Connection) {
     // Only the executor is held: once the last `Connection` clone drops, its
     // tasks are cancelled (which schedules them one last time), the
@@ -180,6 +184,7 @@ fn drive(conn: &Connection) {
 }
 
 /// Builds a connection that runs on this runtime (no zbus thread).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub async fn connect(builder: zbus::connection::Builder<'_>) -> zbus::Result<Connection> {
     start_workers();
     let conn = builder.internal_executor(false).build().await?;
@@ -190,6 +195,7 @@ pub async fn connect(builder: zbus::connection::Builder<'_>) -> zbus::Result<Con
 /// The connection cached in `slot`, replaced by a fresh one from `builder`
 /// once the bus closed it (zbus never reopens a connection). Concurrent
 /// callers wait for one connect instead of racing.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 async fn shared(slot: &Mutex<Option<Connection>>, builder: fn() -> zbus::Result<zbus::connection::Builder<'static>>) -> zbus::Result<Connection> {
     let mut cached = slot.lock().await;
     if let Some(conn) = cached.as_ref().filter(|c| !c.is_closed()) {
@@ -201,11 +207,13 @@ async fn shared(slot: &Mutex<Option<Connection>>, builder: fn() -> zbus::Result<
 }
 
 /// The shared session-bus connection.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub async fn session() -> zbus::Result<Connection> {
     shared(&SESSION, zbus::connection::Builder::session).await
 }
 
 /// The shared system-bus connection.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub async fn system() -> zbus::Result<Connection> {
     shared(&SYSTEM, zbus::connection::Builder::system).await
 }

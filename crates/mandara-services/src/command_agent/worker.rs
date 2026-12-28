@@ -2,7 +2,7 @@
 //! `mandara-agent` companion. No model runtime is ever loaded here.
 
 use super::{Event, IDLE_TIMEOUT, Request};
-use crate::self_update::companions::{self, AGENT};
+use mandara_version::companions::AGENT;
 use anyhow::{Result, ensure};
 use std::{
     io::{BufRead, Write},
@@ -105,6 +105,7 @@ struct Programs<'a> {
     shell: &'a Path,
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn non_blocking(pipe: impl std::os::fd::AsFd) -> Result<()> {
     let flags = rustix::fs::fcntl_getfl(&pipe)?;
     rustix::fs::fcntl_setfl(&pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
@@ -118,6 +119,7 @@ fn non_blocking(pipe: impl std::os::fd::AsFd) -> Result<()> {
 /// attempts. Every complete line goes to `line`; at most [`MAX_WIRE_BYTES`]
 /// are buffered. `input` is freed as soon as it was written. `Ok(false)`:
 /// cancelled, or nobody listens any more.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn pump(output: ChildStdout, mut input: Option<(ChildStdin, Vec<u8>)>, cancel: &AtomicBool, events: &async_channel::Sender<Event>, start: Instant, deadline: Duration, mut line: impl FnMut(&[u8]) -> Result<()>) -> Result<bool> {
     non_blocking(&output)?;
     if let Some((stdin, _)) = &input {
@@ -174,6 +176,62 @@ fn pump(output: ChildStdout, mut input: Option<(ChildStdin, Vec<u8>)>, cancel: &
     Ok(true)
 }
 
+/// As above on Windows, whose pipes block: a reader thread takes what the
+/// child writes and a writer hands it the request, while this thread polls
+/// the cancellation and the deadline between the chunks that arrive. Both
+/// threads end with the child, which every exit path kills and reaps.
+#[cfg(windows)]
+fn pump(output: ChildStdout, input: Option<(ChildStdin, Vec<u8>)>, cancel: &AtomicBool, events: &async_channel::Sender<Event>, start: Instant, deadline: Duration, mut line: impl FnMut(&[u8]) -> Result<()>) -> Result<bool> {
+    use std::io::{Read as _, Write as _};
+    let (sent, received) = std::sync::mpsc::channel::<std::io::Result<Vec<u8>>>();
+    let reader = std::thread::spawn(move || {
+        let mut output = output;
+        let mut buffer = [0u8; 8 * 1024];
+        loop {
+            let chunk = match output.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => buffer[..n].to_vec(),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    let _ = sent.send(Err(error));
+                    break;
+                }
+            };
+            if sent.send(Ok(chunk)).is_err() {
+                break;
+            }
+        }
+    });
+    // The request written in full, then its input closed; a companion that
+    // refuses it closes its end and the write ends.
+    let writer = input.map(|(mut stdin, wire)| std::thread::spawn(move || drop(stdin.write_all(&wire))));
+    let mut pending = Vec::new();
+    loop {
+        if cancel.load(Ordering::Acquire) || events.is_closed() {
+            return Ok(false);
+        }
+        ensure!(start.elapsed() < deadline, "agent idle timeout");
+        match received.recv_timeout(CANCEL_INTERVAL) {
+            Ok(Ok(chunk)) => {
+                ensure!(pending.len() + chunk.len() <= MAX_WIRE_BYTES, "agent response too large");
+                pending.extend_from_slice(&chunk);
+                while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                    line(&pending[..end])?;
+                    pending.drain(..=end);
+                }
+            }
+            Ok(Err(error)) => return Err(error.into()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            // The reader left at end of file.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    drop(writer);
+    drop(reader);
+    ensure!(pending.is_empty(), "incomplete agent response");
+    Ok(true)
+}
+
 /// Waits for `child` to exit, polling cancellation and the deadline: one
 /// that closed its output but keeps running can't hold the supervisor (or
 /// the inference permit). `Ok(None)`: cancelled, or nobody listens any more.
@@ -200,7 +258,12 @@ pub fn missing_message() -> String {
 /// both it and the settings-catalog helper are killed and reaped on
 /// cancellation, timeout and errors.
 pub fn run(request: Request, cancel: Arc<AtomicBool>, events: async_channel::Sender<Event>) -> Result<()> {
-    run_at(companions::locate(&AGENT).as_deref(), request, cancel, events)
+    run_at(companion().as_deref(), request, cancel, events)
+}
+
+/// Where the `mandara-agent` companion is installed: beside the shell.
+fn companion() -> Option<PathBuf> {
+    mandara_version::companions::path_for(&AGENT, &mandara_config::paths::self_exe())
 }
 
 /// `companion`: `None` when its place is unknown (it counts as missing).

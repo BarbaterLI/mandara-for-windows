@@ -450,6 +450,12 @@ fn status_kib(key: &str) -> u64 {
     if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } == 0 { u64::try_from(usage.ru_maxrss).unwrap_or(0) } else { 0 }
 }
 
+/// Windows tells no peak resident size through a file: nothing is read.
+#[cfg(windows)]
+fn status_kib(_: &str) -> u64 {
+    0
+}
+
 /// `/proc/self/status` field `key` in KiB.
 #[cfg(target_os = "linux")]
 fn status_kib(key: &str) -> u64 {
@@ -459,12 +465,25 @@ fn status_kib(key: &str) -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 /// CPU time this process has used (user + system, all threads).
 fn cpu_time() -> Duration {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
     Duration::new(t.tv_sec.max(0) as u64, t.tv_nsec.clamp(0, 999_999_999) as u32)
 }
 
+/// The CPU time is not read on Windows (the std library tells none).
+#[cfg(windows)]
+fn cpu_time() -> Duration {
+    Duration::ZERO
+}
+
+/// Windows has no idle class to put an unprivileged process in, nor
+/// resource limits to cap it by: the helper runs as it was started.
+#[cfg(windows)]
+fn apply_guardrails() {}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 /// Lowers this process to idle priority and caps its memory and CPU time.
 fn apply_guardrails() {
     use rustix::process::{Resource, Rlimit, setpriority_process, setrlimit};
