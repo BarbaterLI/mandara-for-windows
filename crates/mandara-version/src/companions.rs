@@ -303,7 +303,8 @@ pub fn identity(path: &Path) -> Option<String> {
 
 /// [`identity`] of a file already open: what is read from that file is
 /// the file with this identity, whatever its path holds by then. Reading
-/// it moves no file position (Linux and FreeBSD read the metadata alone).
+/// it moves no file position (Linux and FreeBSD read the metadata alone;
+/// Windows reads the file at offsets and puts the position back).
 pub fn identity_of(file: &std::fs::File) -> Option<String> {
     let metadata = file.metadata().ok()?;
     metadata.is_file().then(|| identity_string(&metadata, file))
@@ -337,11 +338,17 @@ const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 /// The hash of the open file's first and last [`SAMPLE_BYTES`] (all of
-/// it when it is shorter), read at their positions so the file's own
-/// position stays where it was.
+/// it when it is shorter; what cannot be read counts as nothing), read
+/// at their offsets; a read at an offset moves the file's own position
+/// on Windows, so it is put back.
 #[cfg(windows)]
 fn content_sample(file: &std::fs::File, size: u64) -> u64 {
+    use std::io::Seek as _;
     use std::os::windows::fs::FileExt as _;
+    // The position belongs to the open file itself (`Seek` needs only a
+    // shared reference to it).
+    let mut shared = file;
+    let position = shared.stream_position().unwrap_or(0);
     let mut hash = FNV_OFFSET;
     let head = size.min(SAMPLE_BYTES);
     let tail_at = size.saturating_sub(SAMPLE_BYTES).max(head);
@@ -358,6 +365,7 @@ fn content_sample(file: &std::fs::File, size: u64) -> u64 {
     if tail_at < size {
         fold(tail_at, size - tail_at);
     }
+    let _ = shared.seek(std::io::SeekFrom::Start(position));
     hash
 }
 
