@@ -271,6 +271,10 @@ jobs:
       run:
         shell: bash
     steps:
+      # Git for Windows checks text out with carriage returns unless told
+      # otherwise; the fixtures and guides the tests compile in are written
+      # with line feeds.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           ref: refs/heads/windows-port
