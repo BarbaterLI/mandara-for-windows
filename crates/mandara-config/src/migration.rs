@@ -49,15 +49,29 @@ const PRIMARY_NAME: &str = "config.toml";
 /// machine; `/`-rooted values are reported; an existing `config.toml`
 /// is never touched — the import lands beside it.
 pub fn import_from_linux(source: &Path, config_dir: &Path) -> anyhow::Result<ImportReport> {
-    let text = std::fs::read_to_string(source).with_context(|| format!("reading {}", source.display()))?;
-    let mut parsed: toml::Value = toml::from_str(&text).with_context(|| format!("parsing {} as TOML", source.display()))?;
-    let mut report = ImportReport { imported_as: None, linux_paths: Vec::new() };
+    let text =
+        std::fs::read_to_string(source).with_context(|| format!("reading {}", source.display()))?;
+    let mut parsed: toml::Value =
+        toml::from_str(&text).with_context(|| format!("parsing {} as TOML", source.display()))?;
+    let mut report = ImportReport {
+        imported_as: None,
+        linux_paths: Vec::new(),
+    };
     // A parsed TOML document is always a table at its root.
-    walk_table(parsed.as_table_mut().expect("a TOML document is a table"), &mut String::new(), &mut report.linux_paths);
+    walk_table(
+        parsed.as_table_mut().expect("a TOML document is a table"),
+        &mut String::new(),
+        &mut report.linux_paths,
+    );
 
-    std::fs::create_dir_all(config_dir).with_context(|| format!("creating {}", config_dir.display()))?;
+    std::fs::create_dir_all(config_dir)
+        .with_context(|| format!("creating {}", config_dir.display()))?;
     let primary = config_dir.join(PRIMARY_NAME);
-    let target = if primary.exists() { config_dir.join(BESIDE_NAME) } else { primary };
+    let target = if primary.exists() {
+        config_dir.join(BESIDE_NAME)
+    } else {
+        primary
+    };
     let serialized = toml::to_string_pretty(&parsed).context("serializing the imported config")?;
     std::fs::write(&target, serialized).with_context(|| format!("writing {}", target.display()))?;
     report.imported_as = Some(target);
@@ -65,7 +79,11 @@ pub fn import_from_linux(source: &Path, config_dir: &Path) -> anyhow::Result<Imp
 }
 
 /// Walks a table's values: strings get path treatment, tables recurse.
-fn walk_table(table: &mut toml::map::Map<String, toml::Value>, prefix: &mut String, findings: &mut Vec<Finding>) {
+fn walk_table(
+    table: &mut toml::map::Map<String, toml::Value>,
+    prefix: &mut String,
+    findings: &mut Vec<Finding>,
+) {
     for (key, value) in table.iter_mut() {
         let base = prefix.len();
         if !prefix.is_empty() {
@@ -79,7 +97,10 @@ fn walk_table(table: &mut toml::map::Map<String, toml::Value>, prefix: &mut Stri
                 let original = text.clone();
                 if let Some(rewritten) = linux_path(&original) {
                     *value = toml::Value::String(rewritten);
-                    findings.push(Finding { key: prefix.clone(), value: original });
+                    findings.push(Finding {
+                        key: prefix.clone(),
+                        value: original,
+                    });
                 }
             }
             toml::Value::Table(inner) => walk_table(inner, prefix, findings),
@@ -101,7 +122,10 @@ fn walk_array(items: &mut [toml::Value], prefix: &mut String, findings: &mut Vec
                 let original = text.clone();
                 if let Some(rewritten) = linux_path(&original) {
                     *item = toml::Value::String(rewritten);
-                    findings.push(Finding { key: prefix.clone(), value: original });
+                    findings.push(Finding {
+                        key: prefix.clone(),
+                        value: original,
+                    });
                 }
             }
             toml::Value::Table(inner) => walk_table(inner, prefix, findings),
@@ -150,8 +174,14 @@ mod tests {
         assert_eq!(
             report.linux_paths,
             vec![
-                Finding { key: "media.script".into(), value: "/home/sara/bin/notify".into() },
-                Finding { key: "wallpaper.dir".into(), value: "~/Pictures/Wallpapers".into() },
+                Finding {
+                    key: "media.script".into(),
+                    value: "/home/sara/bin/notify".into()
+                },
+                Finding {
+                    key: "wallpaper.dir".into(),
+                    value: "~/Pictures/Wallpapers".into()
+                },
             ]
         );
         let imported = std::fs::read_to_string(config_dir.join("config.toml")).unwrap();
@@ -171,8 +201,14 @@ mod tests {
         std::fs::create_dir_all(&config_dir).unwrap();
         std::fs::write(config_dir.join("config.toml"), "# mine\n").unwrap();
         let report = import_from_linux(&source, &config_dir).unwrap();
-        assert_eq!(report.imported_as, Some(config_dir.join("config-linux-import.toml")));
-        assert_eq!(std::fs::read_to_string(config_dir.join("config.toml")).unwrap(), "# mine\n");
+        assert_eq!(
+            report.imported_as,
+            Some(config_dir.join("config-linux-import.toml"))
+        );
+        assert_eq!(
+            std::fs::read_to_string(config_dir.join("config.toml")).unwrap(),
+            "# mine\n"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -180,7 +216,10 @@ mod tests {
     fn plain_strings_and_windows_paths_are_not_findings() {
         let mut table = toml::map::Map::new();
         table.insert("label".into(), toml::Value::String("clouds".into()));
-        table.insert("path".into(), toml::Value::String("C:\\Users\\sara\\Pictures".into()));
+        table.insert(
+            "path".into(),
+            toml::Value::String("C:\\Users\\sara\\Pictures".into()),
+        );
         table.insert("count".into(), toml::Value::Integer(4));
         let mut findings = Vec::new();
         walk_table(&mut table, &mut String::new(), &mut findings);

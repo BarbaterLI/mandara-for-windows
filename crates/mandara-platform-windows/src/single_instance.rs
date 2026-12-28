@@ -15,7 +15,9 @@
 use mandara_platform::process::InstanceGuard;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
-use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, ReleaseMutex, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE};
+use windows::Win32::System::Threading::{
+    CreateMutexW, OpenMutexW, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject,
+};
 
 use crate::ffi;
 
@@ -42,7 +44,10 @@ impl SingleInstance {
         if let Ok(other) = existing {
             // SAFETY: a valid handle from OpenMutexW.
             let _ = unsafe { CloseHandle(other) };
-            return Err(PlatformError::Io(std::io::Error::other(format!("another Mandara instance already runs ({})", name(key)))));
+            return Err(PlatformError::Io(std::io::Error::other(format!(
+                "another Mandara instance already runs ({})",
+                name(key)
+            ))));
         }
         // SAFETY: null security attributes, no initial ownership, a
         // null-terminated name.

@@ -96,6 +96,8 @@ pub trait ProcessModel {
     /// supervisor and `catch_unwind` already cover it).
     fn register_restart(&self, args: &str) -> crate::Result<()> {
         let _ = args;
-        Err(crate::PlatformError::Unsupported("crash restart registration is Windows-only".into()))
+        Err(crate::PlatformError::Unsupported(
+            "crash restart registration is Windows-only".into(),
+        ))
     }
 }

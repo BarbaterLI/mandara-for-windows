@@ -26,7 +26,10 @@ pub fn register_restart(args: &str) -> Result<()> {
     // SAFETY: the command string is null-terminated for the duration of
     // the call; the flags are plain values.
     let registered = unsafe {
-        windows::Win32::System::Recovery::RegisterApplicationRestart(command, RESTART_NO_PATCH | RESTART_NO_HANG)
+        windows::Win32::System::Recovery::RegisterApplicationRestart(
+            command,
+            RESTART_NO_PATCH | RESTART_NO_HANG,
+        )
     };
     drop(owned);
     registered.map_err(ffi::err)

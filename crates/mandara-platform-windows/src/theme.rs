@@ -6,8 +6,8 @@
 //! [`mandara_platform::system::AppearanceEvent`]s. This module is the
 //! current-value read those events carry.
 
-use mandara_platform::system::Appearance;
 use mandara_platform::Result;
+use mandara_platform::system::Appearance;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 
 /// The Personalize key's path under the current user.
@@ -17,7 +17,11 @@ const APPS_USE_LIGHT_THEME: &str = "AppsUseLightTheme";
 
 /// Reads the current light/dark mode.
 pub fn appearance() -> Result<Appearance> {
-    Ok(if light_mode() { Appearance::Light } else { Appearance::Dark })
+    Ok(if light_mode() {
+        Appearance::Light
+    } else {
+        Appearance::Dark
+    })
 }
 
 /// Whether apps follow the light theme. A machine without the value (a

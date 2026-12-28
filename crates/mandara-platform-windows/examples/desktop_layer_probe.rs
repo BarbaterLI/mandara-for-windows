@@ -78,7 +78,9 @@ mod probe {
     const MARKER: [u8; 4] = [64, 196, 255, 255];
 
     pub fn run() {
-        println!("S3 desktop-layer probe: mount behind the desktop icons, then an AppBar edge reservation");
+        println!(
+            "S3 desktop-layer probe: mount behind the desktop icons, then an AppBar edge reservation"
+        );
         println!(
             "phase 1 ({} s): the stripes replace the wallpaper, behind the icons; try Win+D and click an icon",
             DESKTOP_PHASE.as_secs()
@@ -87,7 +89,9 @@ mod probe {
             "phase 2 ({} s): the top {APPBAR_THICKNESS} px are reserved; maximize a window, it stops under the strip",
             APPBAR_PHASE.as_secs()
         );
-        println!("then the reservation is released: maximize again, the window covers the whole screen");
+        println!(
+            "then the reservation is released: maximize again, the window covers the whole screen"
+        );
 
         let events = match MessageWindow::new() {
             Ok(events) => events,
@@ -136,10 +140,15 @@ mod probe {
 
         if let Err(err) = desktop_layer::attach(window.hwnd()) {
             eprintln!("mount FAILED: {err}");
-            eprintln!("-> no layer behind the desktop icons: the Windows 11 24H2 case the plan carries as its own check, or a session without Explorer");
+            eprintln!(
+                "-> no layer behind the desktop icons: the Windows 11 24H2 case the plan carries as its own check, or a session without Explorer"
+            );
             std::process::exit(2);
         }
-        println!("mounted: the probe window's parent class is {}", parent_class(window.hwnd()).unwrap_or_else(|| "(none)".into()));
+        println!(
+            "mounted: the probe window's parent class is {}",
+            parent_class(window.hwnd()).unwrap_or_else(|| "(none)".into())
+        );
 
         let began = Instant::now();
         let (centre_x, centre_y) = (f64::from(width / 2), f64::from(height / 2));
@@ -152,7 +161,9 @@ mod probe {
         loop {
             // SAFETY: the handle is this process's own window.
             if !unsafe { IsWindow(Some(window.hwnd())) }.as_bool() {
-                eprintln!("the probe window was destroyed with its parent: the desktop was rebuilt under it");
+                eprintln!(
+                    "the probe window was destroyed with its parent: the desktop was rebuilt under it"
+                );
                 std::process::exit(4);
             }
             let elapsed = began.elapsed();
@@ -160,9 +171,18 @@ mod probe {
                 break;
             }
             if appbar.is_none() && elapsed >= DESKTOP_PHASE {
-                match AppBar::reserve(monitor, Edge::Top, APPBAR_THICKNESS, false, events.hwnd(), events.appbar_callback_id()) {
+                match AppBar::reserve(
+                    monitor,
+                    Edge::Top,
+                    APPBAR_THICKNESS,
+                    false,
+                    events.hwnd(),
+                    events.appbar_callback_id(),
+                ) {
                     Ok(bar) => {
-                        println!("[{elapsed:.1?}] AppBar reserved: the top {APPBAR_THICKNESS} px of the primary monitor; maximize a window");
+                        println!(
+                            "[{elapsed:.1?}] AppBar reserved: the top {APPBAR_THICKNESS} px of the primary monitor; maximize a window"
+                        );
                         appbar = Some(bar);
                     }
                     Err(err) => {
@@ -182,14 +202,30 @@ mod probe {
             let (next_x, next_y) = (next.0 as i32, next.1 as i32);
             let redraw = MARKER_PX + 2 * MARKER_MARGIN;
             let spot = |x: i32| x - MARKER_PX / 2 - MARKER_MARGIN;
-            draw_region(&mut canvas, spot(marker.0), spot(marker.1), redraw, redraw, Some((next_x, next_y)));
-            draw_region(&mut canvas, spot(next_x), spot(next_y), redraw, redraw, Some((next_x, next_y)));
+            draw_region(
+                &mut canvas,
+                spot(marker.0),
+                spot(marker.1),
+                redraw,
+                redraw,
+                Some((next_x, next_y)),
+            );
+            draw_region(
+                &mut canvas,
+                spot(next_x),
+                spot(next_y),
+                redraw,
+                redraw,
+                Some((next_x, next_y)),
+            );
             canvas.present().expect("presenting the layered window");
             marker = (next_x, next_y);
 
             if !mounted(window.hwnd()) {
                 lost_mounts += 1;
-                print!("[{elapsed:.1?}] the mount went away (the desktop was rebuilt): re-mounting... ");
+                print!(
+                    "[{elapsed:.1?}] the mount went away (the desktop was rebuilt): re-mounting... "
+                );
                 match desktop_layer::attach(window.hwnd()) {
                     Ok(()) => println!(
                         "ok, parent class {}",
@@ -218,14 +254,20 @@ mod probe {
         }
 
         if appbar.take().is_some() {
-            println!("AppBar reservation released: maximize a window again, it covers the whole screen");
+            println!(
+                "AppBar reservation released: maximize a window again, it covers the whole screen"
+            );
         }
-        println!("\nsummary: mount lost {} time(s), re-mount failures {failed_remounts}, AppBar notifications {notifications_seen}");
+        println!(
+            "\nsummary: mount lost {} time(s), re-mount failures {failed_remounts}, AppBar notifications {notifications_seen}"
+        );
         println!(
             "final parent class: {}",
             parent_class(window.hwnd()).unwrap_or_else(|| "(none)".into())
         );
-        println!("check by hand: icons in front of the stripes and clickable? stripes behind them, live? Win+D left them visible? a maximized window stopped under the strip, and covers the screen now?");
+        println!(
+            "check by hand: icons in front of the stripes and clickable? stripes behind them, live? Win+D left them visible? a maximized window stopped under the strip, and covers the screen now?"
+        );
         if failed_remounts == 0 {
             std::process::exit(0);
         }
@@ -256,7 +298,14 @@ mod probe {
 
     /// Paints a clipped rectangle of the stripe pattern, with the marker
     /// when its centre falls inside.
-    fn draw_region(canvas: &mut SoftwareLayeredCanvas, x: i32, y: i32, w: i32, h: i32, marker: Option<(i32, i32)>) {
+    fn draw_region(
+        canvas: &mut SoftwareLayeredCanvas,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        marker: Option<(i32, i32)>,
+    ) {
         let (canvas_w, canvas_h) = canvas.size();
         let x = x.max(0);
         let y = y.max(0);
@@ -269,7 +318,9 @@ mod probe {
         for row_y in y..y + h {
             for column in 0..w {
                 let px = x + column;
-                let in_marker = marker.is_some_and(|(mx, my)| (px - mx).abs() < MARKER_PX / 2 && (row_y - my).abs() < MARKER_PX / 2);
+                let in_marker = marker.is_some_and(|(mx, my)| {
+                    (px - mx).abs() < MARKER_PX / 2 && (row_y - my).abs() < MARKER_PX / 2
+                });
                 let shade = if in_marker {
                     MARKER
                 } else if ((px + row_y) / STRIPE_PX).is_multiple_of(2) {
@@ -279,7 +330,9 @@ mod probe {
                 };
                 row[column as usize * 4..column as usize * 4 + 4].copy_from_slice(&shade);
             }
-            canvas.write_bgra(x as u32, row_y as u32, w as u32, 1, &row).expect("the row write is inside the canvas");
+            canvas
+                .write_bgra(x as u32, row_y as u32, w as u32, 1, &row)
+                .expect("the row write is inside the canvas");
         }
     }
 }

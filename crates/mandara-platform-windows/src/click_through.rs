@@ -11,7 +11,7 @@
 
 use mandara_platform::Result;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, WS_EX_TRANSPARENT, WS_EX_LAYERED};
+use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
 
 use crate::ffi::{get_window_long, set_window_long};
 
@@ -45,7 +45,8 @@ pub fn make_shell_window(hwnd: HWND) -> Result<()> {
     // SAFETY: the window handle belongs to the caller's process.
     unsafe {
         let style = get_window_long(hwnd, GWL_EXSTYLE) as u32;
-        let wanted = style | WS_EX_LAYERED.0 | windows::Win32::UI::WindowsAndMessaging::WS_EX_TOOLWINDOW.0;
+        let wanted =
+            style | WS_EX_LAYERED.0 | windows::Win32::UI::WindowsAndMessaging::WS_EX_TOOLWINDOW.0;
         if wanted != style {
             set_window_long(hwnd, GWL_EXSTYLE, wanted as isize);
         }

@@ -3,9 +3,9 @@
 //! module does).
 
 use mandara_platform::PlatformError;
-use windows::core::{Error, HSTRING, PCWSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::WINDOW_LONG_PTR_INDEX;
+use windows::core::{Error, HSTRING, PCWSTR};
 
 /// Converts a `windows` crate error into the platform error type.
 pub(crate) fn err(error: Error) -> PlatformError {
@@ -28,10 +28,14 @@ pub(crate) fn pcw(text: &str) -> (HSTRING, PCWSTR) {
 // *PtrW pair, 32-bit falls back to the plain W pair (windows-rs has no
 // SetWindowLongPtrW on 32-bit).
 #[cfg(target_pointer_width = "64")]
-pub(crate) use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW as get_window_long_ptr, SetWindowLongPtrW as set_window_long_ptr};
+pub(crate) use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongPtrW as get_window_long_ptr, SetWindowLongPtrW as set_window_long_ptr,
+};
 
 #[cfg(target_pointer_width = "32")]
-pub(crate) use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW as get_window_long_ptr, SetWindowLongW as set_window_long_ptr};
+pub(crate) use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongW as get_window_long_ptr, SetWindowLongW as set_window_long_ptr,
+};
 
 /// Reads a window's long value (styles, user data).
 ///
@@ -43,11 +47,21 @@ pub(crate) unsafe fn get_window_long(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -
 
 /// Writes a window's long value.
 #[cfg(target_pointer_width = "64")]
-pub(crate) unsafe fn set_window_long(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX, value: isize) -> isize {
+pub(crate) unsafe fn set_window_long(
+    hwnd: HWND,
+    index: WINDOW_LONG_PTR_INDEX,
+    value: isize,
+) -> isize {
     unsafe { set_window_long_ptr(hwnd, index, value) }
 }
 
 #[cfg(target_pointer_width = "32")]
-pub(crate) unsafe fn set_window_long(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX, value: isize) -> isize {
-    unsafe { windows::Win32::UI::WindowsAndMessaging::SetWindowLongW(hwnd, index, value as i32) as isize }
+pub(crate) unsafe fn set_window_long(
+    hwnd: HWND,
+    index: WINDOW_LONG_PTR_INDEX,
+    value: isize,
+) -> isize {
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetWindowLongW(hwnd, index, value as i32) as isize
+    }
 }

@@ -19,17 +19,29 @@ use std::io;
 
 use mandara_platform::process::{IpcListener, IpcStream, PeerInfo};
 use mandara_platform::{PlatformError, Result};
-use windows::Win32::Foundation::{CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
-use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW};
-use windows::Win32::System::Threading::OpenProcessToken;
-use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, OPEN_EXISTING, FILE_SHARE_MODE};
-use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
-use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId, WaitNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
-    PIPE_WAIT, PIPE_UNLIMITED_INSTANCES,
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+};
+use windows::Win32::Security::{
+    GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    TokenUser,
+};
+use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_SHARE_MODE,
+    OPEN_EXISTING,
+};
+use windows::Win32::System::Pipes::{
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
+    PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
+};
+use windows::Win32::System::Threading::OpenProcessToken;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 
 use crate::ffi;
 
@@ -53,7 +65,8 @@ pub fn pipe_name(key: &str) -> String {
 /// `mandara-studio.sock` → `\\.\pipe\mandara-studio`). The app keeps one
 /// path on both platforms and derives its endpoint from it here.
 pub fn pipe_name_from_path(path: &std::path::Path) -> Option<String> {
-    path.file_stem().map(|stem| format!(r"\\.\pipe\{}", stem.to_string_lossy()))
+    path.file_stem()
+        .map(|stem| format!(r"\\.\pipe\{}", stem.to_string_lossy()))
 }
 
 /// A listening endpoint. Accept is blocking; each accepted client gets
@@ -80,7 +93,8 @@ impl PipeListener {
         let existing = unsafe {
             CreateFileW(
                 pcwname,
-                windows::Win32::Foundation::GENERIC_READ.0 | windows::Win32::Foundation::GENERIC_WRITE.0,
+                windows::Win32::Foundation::GENERIC_READ.0
+                    | windows::Win32::Foundation::GENERIC_WRITE.0,
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
@@ -92,10 +106,14 @@ impl PipeListener {
             // SAFETY: a valid file handle.
             let _ = unsafe { CloseHandle(handle) };
             drop(owned);
-            return Err(PlatformError::Io(std::io::Error::other(format!("another Mandara instance answers on {name}"))));
+            return Err(PlatformError::Io(std::io::Error::other(format!(
+                "another Mandara instance answers on {name}"
+            ))));
         }
         drop(owned);
-        Ok(Self { name: name.to_owned() })
+        Ok(Self {
+            name: name.to_owned(),
+        })
     }
 
     /// One pipe instance, ready for one client.
@@ -253,7 +271,8 @@ pub fn connect_named(name: &str) -> Result<PipeStream> {
         let attempt = unsafe {
             CreateFileW(
                 pcwname,
-                windows::Win32::Foundation::GENERIC_READ.0 | windows::Win32::Foundation::GENERIC_WRITE.0,
+                windows::Win32::Foundation::GENERIC_READ.0
+                    | windows::Win32::Foundation::GENERIC_WRITE.0,
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
@@ -297,14 +316,22 @@ fn verify_client(handle: HANDLE) -> Result<PeerInfo> {
         // The DACL already refused other users; a token we cannot open is
         // a privileged client (SYSTEM services), which the DACL admits —
         // report the pid but not a user we did not verify.
-        Err(_) => return Ok(PeerInfo { pid: Some(pid), uid: None }),
+        Err(_) => {
+            return Ok(PeerInfo {
+                pid: Some(pid),
+                uid: None,
+            });
+        }
     };
     if client_sid != own_sid {
         return Err(PlatformError::Io(std::io::Error::other(format!(
             "ipc client {pid} runs as {client_sid}, not the shell's user {own_sid}; refused"
         ))));
     }
-    Ok(PeerInfo { pid: Some(pid), uid: Some(own_sid) })
+    Ok(PeerInfo {
+        pid: Some(pid),
+        uid: Some(own_sid),
+    })
 }
 
 /// This process's token, at `TOKEN_QUERY` rights.
@@ -318,7 +345,8 @@ fn current_process_token() -> Result<HANDLE> {
 
 /// The token of process `pid`, at query rights.
 fn client_process_token(pid: u32) -> Result<HANDLE> {
-    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(ffi::err)?;
+    let process =
+        unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(ffi::err)?;
     let mut token = HANDLE::default();
     // SAFETY: a valid process handle; the out pointer is ours.
     unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.map_err(ffi::err)?;
@@ -355,7 +383,11 @@ fn token_user_sid_string(token: HANDLE) -> Result<String> {
     let sid = unsafe { pwstr_to_string(string) };
     // SAFETY: the returned string must be freed; its pointer converts to
     // the LocalFree handle's own pointer newtype.
-    unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(string.0 as *mut _))) };
+    unsafe {
+        windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(
+            string.0 as *mut _,
+        )))
+    };
     Ok(sid)
 }
 
@@ -380,7 +412,9 @@ impl Drop for Descriptor {
     fn drop(&mut self) {
         // SAFETY: the descriptor was allocated by the SDDL converter and
         // is owned by us.
-        let _ = unsafe { windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0))) };
+        let _ = unsafe {
+            windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0)))
+        };
     }
 }
 
@@ -388,11 +422,21 @@ impl Drop for Descriptor {
 /// filled with this user's SID.
 fn user_scoped_sddl() -> Result<Descriptor> {
     let sid = token_user_sid_string(current_process_token()?)?;
-    let sddl = SDDL_TEMPLATE.replace("{access}", SDDL_USER_ACCESS).replace("<sid>", &sid);
+    let sddl = SDDL_TEMPLATE
+        .replace("{access}", SDDL_USER_ACCESS)
+        .replace("<sid>", &sid);
     let (owned, text) = ffi::pcw(&sddl);
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // SAFETY: the SDDL string is null-terminated; the out pointer is ours.
-    unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text, SDDL_REVISION_1, &mut descriptor, None) }.map_err(ffi::err)?;
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text,
+            SDDL_REVISION_1,
+            &mut descriptor,
+            None,
+        )
+    }
+    .map_err(ffi::err)?;
     drop(owned);
     Ok(Descriptor(descriptor.0))
 }
@@ -400,5 +444,8 @@ fn user_scoped_sddl() -> Result<Descriptor> {
 /// This process's own identity, for the client-side stream.
 fn own_peer() -> Result<PeerInfo> {
     let sid = token_user_sid_string(current_process_token()?)?;
-    Ok(PeerInfo { pid: Some(std::process::id()), uid: Some(sid) })
+    Ok(PeerInfo {
+        pid: Some(std::process::id()),
+        uid: Some(sid),
+    })
 }

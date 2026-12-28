@@ -28,8 +28,9 @@ use mandara_platform::surface::Edge;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Shell::{
-    ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETAUTOHIDEBAR, ABM_SETPOS, ABN_FULLSCREENAPP, ABN_STATECHANGE, ABN_WINDOWARRANGE, ABE_BOTTOM, ABE_LEFT,
-    ABE_RIGHT, ABE_TOP, APPBARDATA, SHAppBarMessage,
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE,
+    ABM_SETAUTOHIDEBAR, ABM_SETPOS, ABN_FULLSCREENAPP, ABN_STATECHANGE, ABN_WINDOWARRANGE,
+    APPBARDATA, SHAppBarMessage,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WM_APP};
 
@@ -68,7 +69,14 @@ impl AppBar {
     /// receives the `ABN_*` callbacks on `callback` (see
     /// [`crate::events::MessageWindow`]); the notifications arrive on the
     /// channel it hands back through `subscribe_appbar`.
-    pub fn reserve(monitor: RECT, edge: Edge, thickness: i32, autohide: bool, notify: HWND, callback: u32) -> Result<Self> {
+    pub fn reserve(
+        monitor: RECT,
+        edge: Edge,
+        thickness: i32,
+        autohide: bool,
+        notify: HWND,
+        callback: u32,
+    ) -> Result<Self> {
         let mut data = APPBARDATA {
             cbSize: std::mem::size_of::<APPBARDATA>() as u32,
             hWnd: notify,
@@ -79,7 +87,9 @@ impl AppBar {
         };
         // SAFETY: the APPBARDATA is fully initialized and outlives the call.
         if unsafe { SHAppBarMessage(ABM_NEW, &mut data) } == 0 {
-            return Err(PlatformError::Io(std::io::Error::other("the desktop did not accept a new AppBar registration")));
+            return Err(PlatformError::Io(std::io::Error::other(
+                "the desktop did not accept a new AppBar registration",
+            )));
         }
         if autohide {
             data.lParam = LPARAM(1);
@@ -122,7 +132,12 @@ impl Drop for AppBar {
 pub fn primary_monitor_rect() -> Result<RECT> {
     // SAFETY: metrics take no pointers.
     let (width, height) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    Ok(RECT { left: 0, top: 0, right: width, bottom: height })
+    Ok(RECT {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: height,
+    })
 }
 
 fn abe(edge: Edge) -> u32 {
@@ -136,10 +151,26 @@ fn abe(edge: Edge) -> u32 {
 
 fn strip(monitor: RECT, edge: Edge, thickness: i32) -> RECT {
     match edge {
-        Edge::Top => RECT { top: monitor.top, bottom: monitor.top + thickness, ..monitor },
-        Edge::Bottom => RECT { bottom: monitor.bottom, top: monitor.bottom - thickness, ..monitor },
-        Edge::Left => RECT { left: monitor.left, right: monitor.left + thickness, ..monitor },
-        Edge::Right => RECT { right: monitor.right, left: monitor.right - thickness, ..monitor },
+        Edge::Top => RECT {
+            top: monitor.top,
+            bottom: monitor.top + thickness,
+            ..monitor
+        },
+        Edge::Bottom => RECT {
+            bottom: monitor.bottom,
+            top: monitor.bottom - thickness,
+            ..monitor
+        },
+        Edge::Left => RECT {
+            left: monitor.left,
+            right: monitor.left + thickness,
+            ..monitor
+        },
+        Edge::Right => RECT {
+            right: monitor.right,
+            left: monitor.right - thickness,
+            ..monitor
+        },
     }
 }
 
@@ -149,6 +180,8 @@ fn strip(monitor: RECT, edge: Edge, thickness: i32) -> RECT {
 pub const FALLBACK_CALLBACK: u32 = WM_APP;
 
 /// A registration's notifications, through the events window's channel.
-pub fn notifications_of(window: &crate::events::MessageWindow) -> Result<Receiver<AppBarNotification>> {
+pub fn notifications_of(
+    window: &crate::events::MessageWindow,
+) -> Result<Receiver<AppBarNotification>> {
     window.subscribe_appbar()
 }

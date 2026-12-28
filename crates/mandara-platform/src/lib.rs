@@ -80,6 +80,13 @@ pub use keyboard::{KeyboardLayout, KeyboardLayoutsHost};
 pub use lock::{LockGuard, SessionLockHost};
 pub use paths::{AppDirs, PathsHost};
 pub use power::{BatteryState, PowerHost, PowerStatus};
-pub use process::{AutostartControl, InstanceGuard, IpcListener, IpcStream, PeerInfo, ProcessModel};
-pub use surface::{Edges, EdgeReservation, KeyboardFocus, StackLevel, SurfaceHost, SurfaceKey, SurfaceRole, SurfaceSpec};
-pub use system::{Appearance, AppearanceEvent, AppearanceHost, ClipboardEvent, SessionEvent, SystemEvents};
+pub use process::{
+    AutostartControl, InstanceGuard, IpcListener, IpcStream, PeerInfo, ProcessModel,
+};
+pub use surface::{
+    EdgeReservation, Edges, KeyboardFocus, StackLevel, SurfaceHost, SurfaceKey, SurfaceRole,
+    SurfaceSpec,
+};
+pub use system::{
+    Appearance, AppearanceEvent, AppearanceHost, ClipboardEvent, SessionEvent, SystemEvents,
+};

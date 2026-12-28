@@ -71,7 +71,11 @@ impl SurfaceRole {
     pub fn stack_level(self) -> StackLevel {
         match self {
             Self::Wallpaper | Self::WallpaperBackdrop => StackLevel::Background,
-            Self::WallpaperTransition | Self::Osd | Self::Notifications | Self::DesktopMenu | Self::Stash => StackLevel::Overlay,
+            Self::WallpaperTransition
+            | Self::Osd
+            | Self::Notifications
+            | Self::DesktopMenu
+            | Self::Stash => StackLevel::Overlay,
             _ => StackLevel::Top,
         }
     }
@@ -79,7 +83,10 @@ impl SurfaceRole {
     /// Whether the surface ever takes keyboard focus (launcher, lock and the
     /// bar do; wallpaper and strips never do).
     pub fn wants_keyboard(self) -> bool {
-        matches!(self, Self::Bar | Self::Launcher | Self::Lock | Self::Floating | Self::Switcher)
+        matches!(
+            self,
+            Self::Bar | Self::Launcher | Self::Lock | Self::Floating | Self::Switcher
+        )
     }
 }
 

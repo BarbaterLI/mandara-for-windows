@@ -14,9 +14,11 @@
 //! against the Result-returning binding shapes.
 
 use mandara_platform::{PlatformError, Result};
-use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, SendMessageTimeoutW, SetParent, SMTO_NORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, FindWindowW, SMTO_NORMAL, SendMessageTimeoutW, SetParent,
+};
+use windows::core::{PCWSTR, w};
 
 use crate::ffi;
 
@@ -49,10 +51,13 @@ pub fn attach(surface: HWND) -> Result<()> {
     // SendMessageTimeoutW returns an LRESULT; zero means it could not be
     // delivered.
     if sent.0 == 0 {
-        return Err(PlatformError::Io(std::io::Error::other("the desktop did not answer the wallpaper-stack message")));
+        return Err(PlatformError::Io(std::io::Error::other(
+            "the desktop did not answer the wallpaper-stack message",
+        )));
     }
     // SAFETY: as above.
-    let icons = unsafe { FindWindowExW(None, None, w!("SHELLDLL_DefView"), PCWSTR::null()) }.map_err(ffi::err)?;
+    let icons = unsafe { FindWindowExW(None, None, w!("SHELLDLL_DefView"), PCWSTR::null()) }
+        .map_err(ffi::err)?;
     // SAFETY: as above; the WorkerW after the icons' host is the layer
     // behind them.
     let behind_icons = unsafe { FindWindowExW(None, Some(icons), w!("WorkerW"), PCWSTR::null()) }

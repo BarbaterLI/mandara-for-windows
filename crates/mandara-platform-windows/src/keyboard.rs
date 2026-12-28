@@ -13,11 +13,13 @@
 //! the first Windows compile; none of them appears in the vendored
 //! gpui_windows source to copy from.
 
+use crate::ffi;
 use mandara_platform::keyboard::KeyboardLayout;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Globalization::{GetLocaleInfoW, LOCALE_SLANGUAGE};
-use crate::ffi;
-use windows::Win32::UI::Input::KeyboardAndMouse::{ActivateKeyboardLayout, GetKeyboardLayoutList, ACTIVATE_KEYBOARD_LAYOUT_FLAGS, HKL};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, ActivateKeyboardLayout, GetKeyboardLayoutList, HKL,
+};
 
 impl mandara_platform::KeyboardLayoutsHost for crate::WindowsPlatform {
     fn keyboard_layouts(&self) -> Result<Vec<KeyboardLayout>> {
@@ -45,7 +47,10 @@ pub fn layouts() -> Result<Vec<KeyboardLayout>> {
     Ok(handles
         .into_iter()
         .take(got as usize)
-        .map(|hkl| KeyboardLayout { id: hkl.0 as usize, name: layout_name(hkl) })
+        .map(|hkl| KeyboardLayout {
+            id: hkl.0 as usize,
+            name: layout_name(hkl),
+        })
         .collect())
 }
 

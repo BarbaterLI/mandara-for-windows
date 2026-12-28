@@ -47,11 +47,27 @@ const WINDOWS_CRATE: &str = "mandara-platform-windows";
 /// Patterns that mean Windows API *calls* (the `windows` crate's module
 /// paths, with the common prefixes spelled out so a partial path still
 /// matches).
-const WINDOWS_MARKERS: &[&str] = &["windows::Win32", "windows::core", "windows_core", "Win32::Foundation", "Win32::System", "Win32::UI", "Win32::Graphics", "Win32::Storage", "Win32::Security"];
+const WINDOWS_MARKERS: &[&str] = &[
+    "windows::Win32",
+    "windows::core",
+    "windows_core",
+    "Win32::Foundation",
+    "Win32::System",
+    "Win32::UI",
+    "Win32::Graphics",
+    "Win32::Storage",
+    "Win32::Security",
+];
 
 /// Dependency names that bring Win32 in, matched as line-leading crate
 /// names followed by an equals sign.
-const WINDOWS_DEPS: &[&str] = &["windows", "windows-sys", "windows-core", "windows-strings", "windows-registry"];
+const WINDOWS_DEPS: &[&str] = &[
+    "windows",
+    "windows-sys",
+    "windows-core",
+    "windows-strings",
+    "windows-registry",
+];
 
 /// The implicit gates the port replaced with explicit ones.
 const IMPLICIT_GATES: &[&str] = &[
@@ -94,32 +110,57 @@ pub fn audit_at(root: &Path) -> Audit {
     let mut audit = Audit::default();
     let crates = root.join("crates");
     for file in files_with_ext(&crates, "rs") {
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        let in_windows_crate = file.components().any(|c| c.as_os_str().to_string_lossy() == WINDOWS_CRATE);
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let in_windows_crate = file
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy() == WINDOWS_CRATE);
         if !in_windows_crate && WINDOWS_MARKERS.iter().any(|m| text.contains(m)) {
-            audit.windows_surface.push(Violation { file: file.clone(), reason: "Windows API calls outside mandara-platform-windows".into() });
+            audit.windows_surface.push(Violation {
+                file: file.clone(),
+                reason: "Windows API calls outside mandara-platform-windows".into(),
+            });
         }
         if !in_windows_crate && IMPLICIT_GATES.iter().any(|m| text.contains(m)) {
-            audit.implicit_gates.push(Violation { file: file.clone(), reason: "implicit not(freebsd)/not(linux) platform gate".into() });
+            audit.implicit_gates.push(Violation {
+                file: file.clone(),
+                reason: "implicit not(freebsd)/not(linux) platform gate".into(),
+            });
         }
-        if !in_windows_crate && LINUX_ONLY.iter().any(|m| text.contains(m)) && !has_linux_gate(&text) {
-            audit.ungated_linux_apis.push(Violation { file, reason: "Linux-only interface without an explicit linux gate".into() });
+        if !in_windows_crate
+            && LINUX_ONLY.iter().any(|m| text.contains(m))
+            && !has_linux_gate(&text)
+        {
+            audit.ungated_linux_apis.push(Violation {
+                file,
+                reason: "Linux-only interface without an explicit linux gate".into(),
+            });
         }
     }
     for file in files_with_ext(&crates, "toml") {
-        let in_windows_crate = file.components().any(|c| c.as_os_str().to_string_lossy() == WINDOWS_CRATE);
+        let in_windows_crate = file
+            .components()
+            .any(|c| c.as_os_str().to_string_lossy() == WINDOWS_CRATE);
         if in_windows_crate {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
         // A dependency is a line naming the crate and an equals sign, so a
         // comment mentioning "windows-sys" is not a dependency.
-        let declares_windows = text.lines().any(|line| WINDOWS_DEPS.iter().any(|name| {
-            let line = line.trim_start();
-            line.starts_with(name) && line[name.len()..].trim_start().starts_with('=')
-        }));
+        let declares_windows = text.lines().any(|line| {
+            WINDOWS_DEPS.iter().any(|name| {
+                let line = line.trim_start();
+                line.starts_with(name) && line[name.len()..].trim_start().starts_with('=')
+            })
+        });
         if declares_windows {
-            audit.windows_surface.push(Violation { file, reason: "windows-crate dependency outside mandara-platform-windows".into() });
+            audit.windows_surface.push(Violation {
+                file,
+                reason: "windows-crate dependency outside mandara-platform-windows".into(),
+            });
         }
     }
     audit
@@ -140,9 +181,15 @@ pub fn platform_audit(args: &[String]) -> crate::Result<()> {
             println!("  … and {} more", list.len() - PRINTED);
         }
     };
-    print("Windows API surface outside the platform crate", &audit.windows_surface);
+    print(
+        "Windows API surface outside the platform crate",
+        &audit.windows_surface,
+    );
     print("implicit platform gates", &audit.implicit_gates);
-    print("Linux-only APIs without a gate (migration backlog)", &audit.ungated_linux_apis);
+    print(
+        "Linux-only APIs without a gate (migration backlog)",
+        &audit.ungated_linux_apis,
+    );
     if !audit.windows_surface.is_empty() || !audit.implicit_gates.is_empty() {
         Err("platform isolation rules are violated (see above)".into())
     } else if strict && !audit.ungated_linux_apis.is_empty() {
@@ -160,7 +207,8 @@ mod tests {
     use super::*;
 
     fn tree() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("mandara-platform-audit-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("mandara-platform-audit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("crates/app/src")).unwrap();
         std::fs::create_dir_all(root.join(format!("crates/{WINDOWS_CRATE}/src"))).unwrap();
@@ -176,7 +224,11 @@ mod tests {
     #[test]
     fn a_comment_mentioning_a_windows_crate_is_not_a_dependency() {
         let root = tree();
-        write(&root, "crates/app/Cargo.toml", "# beside it (windows-sys on Windows)\nskwird-client = \"0.4.0\"\n");
+        write(
+            &root,
+            "crates/app/Cargo.toml",
+            "# beside it (windows-sys on Windows)\nskwird-client = \"0.4.0\"\n",
+        );
         let audit = audit_at(&root);
         assert!(audit.windows_surface.is_empty());
         let _ = std::fs::remove_dir_all(&root);
@@ -186,7 +238,11 @@ mod tests {
     fn a_clean_tree_passes() {
         let root = tree();
         write(&root, "crates/app/src/main.rs", "fn main() {}\n");
-        write(&root, "crates/app/Cargo.toml", "[dependencies]\nserde = \"1\"\n");
+        write(
+            &root,
+            "crates/app/Cargo.toml",
+            "[dependencies]\nserde = \"1\"\n",
+        );
         let audit = audit_at(&root);
         assert!(audit.windows_surface.is_empty());
         assert!(audit.implicit_gates.is_empty());
@@ -211,7 +267,11 @@ mod tests {
     #[test]
     fn a_windows_cfg_branch_without_api_calls_is_not_a_violation() {
         let root = tree();
-        write(&root, "crates/app/src/layout.rs", "#[cfg(target_os = \"windows\")]\nfn windows_default() -> u32 { 4 }\n");
+        write(
+            &root,
+            "crates/app/src/layout.rs",
+            "#[cfg(target_os = \"windows\")]\nfn windows_default() -> u32 { 4 }\n",
+        );
         let audit = audit_at(&root);
         assert!(audit.windows_surface.is_empty());
         let _ = std::fs::remove_dir_all(&root);
@@ -238,7 +298,11 @@ mod tests {
     #[test]
     fn an_implicit_gate_is_a_violation() {
         let root = tree();
-        write(&root, "crates/app/src/gate.rs", "#[cfg(not(target_os = \"freebsd\"))]\nfn linux_path() {}\n");
+        write(
+            &root,
+            "crates/app/src/gate.rs",
+            "#[cfg(not(target_os = \"freebsd\"))]\nfn linux_path() {}\n",
+        );
         let audit = audit_at(&root);
         assert_eq!(audit.implicit_gates.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
@@ -248,7 +312,11 @@ mod tests {
     fn ungated_linux_apis_are_the_backlog() {
         let root = tree();
         write(&root, "crates/app/src/service.rs", "use zbus;\nfn f() {}\n");
-        write(&root, "crates/app/src/gated.rs", "#[cfg(target_os = \"linux\")]\nmod service;\nfn f() {}\n");
+        write(
+            &root,
+            "crates/app/src/gated.rs",
+            "#[cfg(target_os = \"linux\")]\nmod service;\nfn f() {}\n",
+        );
         let audit = audit_at(&root);
         assert_eq!(audit.ungated_linux_apis.len(), 1);
         assert!(audit.ungated_linux_apis[0].file.ends_with("service.rs"));

@@ -17,14 +17,15 @@
 use mandara_platform::canvas::CanvasHandle;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-    HBITMAP, HDC, HGDIOBJ,
-};
 use windows::Win32::Foundation::{COLORREF, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION};
+use windows::Win32::Graphics::Gdi::{
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+    DeleteDC, DeleteObject, GetDC, HBITMAP, HDC, HGDIOBJ, ReleaseDC, SelectObject,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ULW_ALPHA, UpdateLayeredWindow,
+    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ULW_ALPHA,
+    UpdateLayeredWindow,
 };
 
 use crate::ffi;
@@ -38,7 +39,18 @@ const BPP: u16 = 32;
 pub fn keep_on_top(hwnd: HWND) -> Result<()> {
     // SAFETY: the handle is a window of this process; no move, no size,
     // no activation — only the z-order.
-    unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.map_err(ffi::err)
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        )
+    }
+    .map_err(ffi::err)
 }
 
 /// A DIB-backed software canvas presented onto a layered window.
@@ -81,13 +93,23 @@ impl SoftwareLayeredCanvas {
         };
         let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
         // SAFETY: the info struct is initialized; the bits pointer is ours.
-        let bitmap = unsafe { CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) }.map_err(ffi::err)?;
+        let bitmap =
+            unsafe { CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) }
+                .map_err(ffi::err)?;
         // SAFETY: the DC and bitmap are owned by us; the binding returns
         // the replaced object plainly, and it is restored on drop.
         let previous = unsafe { SelectObject(dc, bitmap.into()) };
         // SAFETY: the screen DC was borrowed and is returned here.
         unsafe { ReleaseDC(None, screen) };
-        Ok(Self { hwnd, dc, bitmap, previous, bits: bits as *mut u8, width, height })
+        Ok(Self {
+            hwnd,
+            dc,
+            bitmap,
+            previous,
+            bits: bits as *mut u8,
+            width,
+            height,
+        })
     }
 }
 
@@ -132,7 +154,10 @@ impl CanvasHandle for SoftwareLayeredCanvas {
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         let source = POINT { x: 0, y: 0 };
-        let size = SIZE { cx: self.width, cy: self.height };
+        let size = SIZE {
+            cx: self.width,
+            cy: self.height,
+        };
         // SAFETY: the window, DC and bitmap are owned; the blend function
         // is the documented premultiplied-alpha pair for ULW_ALPHA.
         let updated = unsafe {

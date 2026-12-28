@@ -61,7 +61,8 @@ impl RegionModel {
     /// the read-side twin of [`Self::commit`] for hosts that apply the
     /// region themselves.
     pub fn take_changed_region(&mut self) -> Option<Vec<Rect>> {
-        self.commit().then(|| self.committed.clone().unwrap_or_default())
+        self.commit()
+            .then(|| self.committed.clone().unwrap_or_default())
     }
 }
 
@@ -77,7 +78,10 @@ fn normalize(rects: &mut Vec<Rect>) {
     };
     for index in 0..rects.len() {
         let rect = rects[index];
-        if rects.iter().any(|outer| *outer != rect && contains(outer, &rect)) {
+        if rects
+            .iter()
+            .any(|outer| *outer != rect && contains(outer, &rect))
+        {
             // A removed container is covered by another surviving
             // container, so it is safe to stop using it for later
             // containment checks.
@@ -148,7 +152,10 @@ mod tests {
         model.register(rect(0, 0, 100, 40));
         model.register(rect(100, 0, 60, 40));
         assert!(model.commit());
-        assert_eq!(model.committed(), Some(&[rect(0, 0, 100, 40), rect(100, 0, 60, 40)][..]));
+        assert_eq!(
+            model.committed(),
+            Some(&[rect(0, 0, 100, 40), rect(100, 0, 60, 40)][..])
+        );
     }
 
     #[test]

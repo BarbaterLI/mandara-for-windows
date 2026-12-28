@@ -9,13 +9,14 @@
 use std::time::{Duration, Instant};
 
 use mandara_platform::Result;
-use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, PeekMessageW, PostQuitMessage, RegisterClassW, SetTimer, ShowWindow, MSG, PM_REMOVE, SW_SHOW,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
+    PostQuitMessage, RegisterClassW, SW_SHOW, SetTimer, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
+use windows::core::{PCWSTR, w};
 
 /// The probe window class's name.
 const CLASS_NAME: PCWSTR = w!("Mandara::Probe");
@@ -45,8 +46,20 @@ impl ProbeWindow {
 
     /// The shared creation: registers the class, creates a window with
     /// `style` at (`x`, `y`), arms the frame timer and shows it.
-    fn open_styled(title: &str, style: WINDOW_STYLE, x: i32, y: i32, width: i32, height: i32, frame_ms: u32) -> Result<Self> {
-        let class = WNDCLASSW { lpfnWndProc: Some(probe_wnd_proc), lpszClassName: CLASS_NAME, ..Default::default() };
+    fn open_styled(
+        title: &str,
+        style: WINDOW_STYLE,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        frame_ms: u32,
+    ) -> Result<Self> {
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(probe_wnd_proc),
+            lpszClassName: CLASS_NAME,
+            ..Default::default()
+        };
         // SAFETY: the class description is initialized; registering twice
         // fails harmlessly.
         unsafe { RegisterClassW(&class) };
@@ -114,7 +127,12 @@ impl ProbeWindow {
 }
 
 /// The probe's procedure: closes cleanly, passes everything on.
-unsafe extern "system" fn probe_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn probe_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match msg {
         WM_CLOSE => {
             // SAFETY: the window is ours.

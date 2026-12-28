@@ -17,23 +17,26 @@
 //! clipboard registration calls' return shapes (BOOL vs Result) are the
 //! other notes to settle at the first Windows compile.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
-use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use mandara_platform::system::{AppearanceEvent, ClipboardEvent, SessionEvent};
 use mandara_platform::{PlatformError, Result};
-use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
+use windows::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetWindowLongPtrW, GetMessageW, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SetWindowLongPtrW, GWLP_USERDATA, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_SETTINGCHANGE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetMessageW,
+    GetWindowLongPtrW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SetWindowLongPtrW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_SETTINGCHANGE,
     WNDCLASSW,
 };
+use windows::core::{PCWSTR, w};
 
 /// Session-change details (`WM_WTS_SESSION_CHANGE`'s wParam values).
 /// VERIFY(windows 0.62): defined from the documented constants; the crate
@@ -106,7 +109,9 @@ impl MessageWindow {
         let spawned = std::thread::Builder::new()
             .name("mandara-events".into())
             .spawn(move || {
-                let setup = setup_window().map(|(hwnd, inner, session, clipboard)| (hwnd.0 as isize, inner as usize, session, clipboard));
+                let setup = setup_window().map(|(hwnd, inner, session, clipboard)| {
+                    (hwnd.0 as isize, inner as usize, session, clipboard)
+                });
                 let _ = ready.send(setup);
                 // SAFETY: the pump: `GetMessageW` returns false on WM_QUIT.
                 let mut msg = MSG::default();
@@ -115,13 +120,25 @@ impl MessageWindow {
                     unsafe { DispatchMessageW(&msg) };
                 }
             })
-            .map_err(|err| PlatformError::Io(std::io::Error::other(format!("spawning the events thread: {err}"))))?;
+            .map_err(|err| {
+                PlatformError::Io(std::io::Error::other(format!(
+                    "spawning the events thread: {err}"
+                )))
+            })?;
         let (hwnd, inner, session_registered, clipboard_registered) = done
             .recv_timeout(std::time::Duration::from_secs(EVENTS_READY_TIMEOUT_SECS))
-            .map_err(|_| PlatformError::Io(std::io::Error::other("the events window never came up")))??;
+            .map_err(|_| {
+                PlatformError::Io(std::io::Error::other("the events window never came up"))
+            })??;
         let hwnd = HWND(hwnd as *mut _);
         let inner = inner as *mut Inner;
-        Ok(Self { hwnd, inner, thread: Some(spawned), session_registered, clipboard_registered })
+        Ok(Self {
+            hwnd,
+            inner,
+            thread: Some(spawned),
+            session_registered,
+            clipboard_registered,
+        })
     }
 
     /// The window AppBar registrations name as their callback target.
@@ -138,7 +155,9 @@ impl MessageWindow {
     /// take returns `Unsupported` — never a channel that never fires.
     pub fn subscribe_session(&self) -> Result<Receiver<SessionEvent>> {
         if !self.session_registered {
-            return Err(PlatformError::Unsupported("the session notification could not be registered".into()));
+            return Err(PlatformError::Unsupported(
+                "the session notification could not be registered".into(),
+            ));
         }
         subscribe(&self.inner, |inner| &inner.session)
     }
@@ -146,7 +165,9 @@ impl MessageWindow {
     /// Subscribes to clipboard changes.
     pub fn subscribe_clipboard(&self) -> Result<Receiver<ClipboardEvent>> {
         if !self.clipboard_registered {
-            return Err(PlatformError::Unsupported("the clipboard listener could not be registered".into()));
+            return Err(PlatformError::Unsupported(
+                "the clipboard listener could not be registered".into(),
+            ));
         }
         subscribe(&self.inner, |inner| &inner.clipboard)
     }
@@ -183,7 +204,11 @@ const EVENTS_READY_TIMEOUT_SECS: u64 = 5;
 /// Creates the window, stores the fan-out registry in its user data and
 /// registers the system notifications.
 fn setup_window() -> Result<(HWND, *mut Inner, bool, bool)> {
-    let class = WNDCLASSW { lpfnWndProc: Some(events_wnd_proc), lpszClassName: CLASS_NAME, ..Default::default() };
+    let class = WNDCLASSW {
+        lpfnWndProc: Some(events_wnd_proc),
+        lpszClassName: CLASS_NAME,
+        ..Default::default()
+    };
     // SAFETY: the class description is initialized; registering twice (the
     // class outlives one window) fails harmlessly.
     unsafe { RegisterClassW(&class) };
@@ -215,11 +240,15 @@ fn setup_window() -> Result<(HWND, *mut Inner, bool, bool)> {
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, inner as isize) };
     // SAFETY: the window handle is valid; the session scope is this
     // session's notifications only. VERIFY(windows 0.62): returns BOOL.
-    let session_registered = unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.is_ok();
+    let session_registered =
+        unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.is_ok();
     // SAFETY: as above. VERIFY(windows 0.62): returns BOOL.
     let clipboard_registered = unsafe { AddClipboardFormatListener(hwnd) }.is_ok();
     // SAFETY: a null-terminated literal name; the id is a plain value.
-    APPBAR_CALLBACK.store(unsafe { RegisterWindowMessageW(w!("Mandara::AppBarNotify")) }, Ordering::SeqCst);
+    APPBAR_CALLBACK.store(
+        unsafe { RegisterWindowMessageW(w!("Mandara::AppBarNotify")) },
+        Ordering::SeqCst,
+    );
     Ok((hwnd, inner, session_registered, clipboard_registered))
 }
 
@@ -228,7 +257,12 @@ const CLASS_NAME: PCWSTR = w!("Mandara::Events");
 
 /// The window procedure: forwards the subscribed notifications, passes
 /// everything else on.
-unsafe extern "system" fn events_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn events_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     match msg {
         WM_CLOSE => {
             // SAFETY: the window is ours; destroying it posts WM_DESTROY.
@@ -249,7 +283,11 @@ unsafe extern "system" fn events_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, 
             LRESULT(0)
         }
         WM_CLIPBOARDUPDATE => {
-            fan_out(hwnd, |inner| &inner.clipboard, ClipboardEvent { by_self: false });
+            fan_out(
+                hwnd,
+                |inner| &inner.clipboard,
+                ClipboardEvent { by_self: false },
+            );
             LRESULT(0)
         }
         WM_SETTINGCHANGE => {
@@ -326,10 +364,18 @@ unsafe fn inner_of(hwnd: HWND) -> Option<&'static Inner> {
 }
 
 /// Sends `event` to every subscriber of `slot`, dropping dead ones.
-fn fan_out<T: Copy>(hwnd: HWND, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>, event: T) {
+fn fan_out<T: Copy>(
+    hwnd: HWND,
+    slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>,
+    event: T,
+) {
     // SAFETY: called from the pump thread while the window is alive.
-    let Some(inner) = (unsafe { inner_of(hwnd) }) else { return };
-    let Ok(mut subscribers) = slot(inner).lock() else { return };
+    let Some(inner) = (unsafe { inner_of(hwnd) }) else {
+        return;
+    };
+    let Ok(mut subscribers) = slot(inner).lock() else {
+        return;
+    };
     let mut index = 0;
     while index < subscribers.len() {
         if subscribers[index].send(event).is_ok() {
@@ -341,7 +387,10 @@ fn fan_out<T: Copy>(hwnd: HWND, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::
 }
 
 /// Adds a subscriber to one of the registry's slots.
-fn subscribe<T>(inner: &*mut Inner, slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>) -> Result<Receiver<T>> {
+fn subscribe<T>(
+    inner: &*mut Inner,
+    slot: fn(&Inner) -> &Mutex<Vec<std::sync::mpsc::Sender<T>>>,
+) -> Result<Receiver<T>> {
     let (sender, receiver) = std::sync::mpsc::channel();
     // SAFETY: the pointer is valid for as long as the MessageWindow lives,
     // and subscriptions only happen through it. Two dereferences: the

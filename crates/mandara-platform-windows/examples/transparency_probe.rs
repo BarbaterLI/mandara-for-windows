@@ -60,7 +60,9 @@ mod probe {
 
     pub fn run() {
         println!("S2 transparency probe — software layered route (UpdateLayeredWindow)");
-        println!("watch for: a translucent gradient with a moving hole; click-through flips every ~5 s; a frame-time report at the end");
+        println!(
+            "watch for: a translucent gradient with a moving hole; click-through flips every ~5 s; a frame-time report at the end"
+        );
         let window = match ProbeWindow::open("Mandara S2 probe", WIDTH, HEIGHT, FRAME_MS) {
             Ok(window) => window,
             Err(err) => {
@@ -100,7 +102,11 @@ mod probe {
                 println!(
                     "click-through: {} ({} the window beneath)",
                     if click_through_on { "ON" } else { "OFF" },
-                    if click_through_on { "clicks reach" } else { "this window takes" }
+                    if click_through_on {
+                        "clicks reach"
+                    } else {
+                        "this window takes"
+                    }
                 );
             }
             // The pump: the timer's WM_TIMER messages drive the frames.
@@ -121,7 +127,8 @@ mod probe {
         for y in 0..height as i32 {
             for x in 0..width as i32 {
                 let offset = (y as usize * width as usize + x as usize) * 4;
-                let in_hole = (x - hole_x) * (x - hole_x) + (y - hole_y) * (y - hole_y) < HOLE_RADIUS * HOLE_RADIUS;
+                let in_hole = (x - hole_x) * (x - hole_x) + (y - hole_y) * (y - hole_y)
+                    < HOLE_RADIUS * HOLE_RADIUS;
                 let alpha = if in_hole { 0 } else { 200 };
                 // Premultiplied BGRA: the colour channels carry their own
                 // alpha already scaled — what AC_SRC_ALPHA expects.
@@ -131,7 +138,9 @@ mod probe {
                 row[offset + 2] = tint(255) as u8; // R
                 row[offset + 3] = alpha;
             }
-            canvas.write_bgra(0, y as u32, width, 1, &row).expect("the row write is inside the canvas");
+            canvas
+                .write_bgra(0, y as u32, width, 1, &row)
+                .expect("the row write is inside the canvas");
         }
     }
 

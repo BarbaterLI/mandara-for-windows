@@ -14,8 +14,8 @@ use mandara_platform::process::AutostartControl;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW,
-    RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+    RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW, RegSetValueExW,
 };
 
 use crate::ffi;
@@ -32,7 +32,9 @@ pub struct RunKeyAutostart {
 
 impl RunKeyAutostart {
     pub fn new() -> Self {
-        Self { current: read_run_value() }
+        Self {
+            current: read_run_value(),
+        }
     }
 }
 
@@ -86,7 +88,9 @@ fn open_run_key(write: bool) -> Result<HKEY> {
     drop(owned);
     if result != ERROR_SUCCESS {
         // The registry bindings return WIN32_ERROR itself.
-        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(result.0 as i32)));
+        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(
+            result.0 as i32,
+        )));
     }
     Ok(opened)
 }
@@ -98,16 +102,7 @@ fn read_run_value() -> Option<String> {
     let mut size = 0u32;
     // SAFETY: the value name is null-terminated; the sizing call probes
     // with a null buffer.
-    let probed = unsafe {
-        RegQueryValueExW(
-            key,
-            name,
-            None,
-            None,
-            None,
-            Some(&mut size),
-        )
-    };
+    let probed = unsafe { RegQueryValueExW(key, name, None, None, None, Some(&mut size)) };
     // The registry bindings return WIN32_ERROR itself; a successful probe
     // with a size is the value present.
     if probed == ERROR_SUCCESS && size > 0 {
@@ -152,7 +147,9 @@ fn write_run_value(command: &str) -> Result<()> {
     // null-terminated wide string's bytes.
     let result = unsafe { RegSetValueExW(key, name, None, REG_SZ, Some(&bytes)) };
     if result != ERROR_SUCCESS {
-        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(result.0 as i32)));
+        return Err(PlatformError::Io(std::io::Error::from_raw_os_error(
+            result.0 as i32,
+        )));
     }
     drop(owned);
     // SAFETY: the key handle is owned by this function.
@@ -174,6 +171,8 @@ fn delete_run_value() -> Result<()> {
     if removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND {
         Ok(())
     } else {
-        Err(PlatformError::Io(std::io::Error::from_raw_os_error(removed.0 as i32)))
+        Err(PlatformError::Io(std::io::Error::from_raw_os_error(
+            removed.0 as i32,
+        )))
     }
 }

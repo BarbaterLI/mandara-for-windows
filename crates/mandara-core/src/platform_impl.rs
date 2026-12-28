@@ -21,7 +21,9 @@ pub struct LinuxDisplayHost;
 
 impl DisplayHost for LinuxDisplayHost {
     fn displays(&self) -> mandara_platform::Result<Vec<DisplayInfo>> {
-        let outputs = crate::query_outputs().map_err(|err| mandara_platform::PlatformError::Io(std::io::Error::other(err.to_string())))?;
+        let outputs = crate::query_outputs().map_err(|err| {
+            mandara_platform::PlatformError::Io(std::io::Error::other(err.to_string()))
+        })?;
         Ok(outputs
             .into_iter()
             .map(|geo| DisplayInfo {
@@ -57,24 +59,38 @@ impl DisplayHost for LinuxDisplayHost {
 pub struct LinuxSurfaceHost;
 
 impl SurfaceHost for LinuxSurfaceHost {
-    fn set_input_region(&self, _surface: SurfaceKey, region: &[Rect]) -> mandara_platform::Result<()> {
+    fn set_input_region(
+        &self,
+        _surface: SurfaceKey,
+        region: &[Rect],
+    ) -> mandara_platform::Result<()> {
         // On Linux the input region is set per frame through GPUI's
         // Window::set_input_region by InputMaskRegistry::flush; the rects
         // arriving here are that region, but the GPUI window handle
         // travels with the registry, not this host.
         let _ = region;
         Err(mandara_platform::PlatformError::Unsupported(
-            "set the input region through InputMaskRegistry::flush, which owns the GPUI window".into(),
+            "set the input region through InputMaskRegistry::flush, which owns the GPUI window"
+                .into(),
         ))
     }
 
-    fn set_click_through(&self, _surface: SurfaceKey, _through: bool) -> mandara_platform::Result<()> {
+    fn set_click_through(
+        &self,
+        _surface: SurfaceKey,
+        _through: bool,
+    ) -> mandara_platform::Result<()> {
         Err(mandara_platform::PlatformError::Unsupported(
             "click-through on Linux is the empty input region; register no bounds".into(),
         ))
     }
 
-    fn reserve_edge(&self, edge: mandara_platform::surface::Edge, thickness: f32, _autohide: bool) -> mandara_platform::Result<EdgeReservation> {
+    fn reserve_edge(
+        &self,
+        edge: mandara_platform::surface::Edge,
+        thickness: f32,
+        _autohide: bool,
+    ) -> mandara_platform::Result<EdgeReservation> {
         // The exclusive zone of the LayerSurfaceSpec reserves edges at
         // surface creation (an invisible Exclusion strip when the shell
         // surface ignores zones); there is no post-creation reservation to
@@ -120,7 +136,9 @@ mod tests {
         // compositor's own geometry (covered by outputs.rs's tests).
         match host.displays() {
             Ok(list) => assert!(list.iter().all(DisplayInfo::has_size)),
-            Err(mandara_platform::PlatformError::Unsupported(reason)) => panic!("display query is not an unsupported capability: {reason}"),
+            Err(mandara_platform::PlatformError::Unsupported(reason)) => {
+                panic!("display query is not an unsupported capability: {reason}")
+            }
             Err(mandara_platform::PlatformError::Io(_)) => {}
         }
     }

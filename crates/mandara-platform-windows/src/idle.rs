@@ -12,7 +12,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 
 /// How long since the last user input in this session.
 pub fn idle_for() -> Result<Duration> {
-    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let mut info = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
     // SAFETY: the struct is fully initialized and ours.
     // VERIFY(windows 0.62): the binding returns BOOL.
     if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
@@ -22,5 +25,7 @@ pub fn idle_for() -> Result<Duration> {
     // space dwTime lives in, and the wrapping subtraction survives the
     // 49-day tick wraparound.
     let now = unsafe { GetTickCount64() } as u32;
-    Ok(Duration::from_millis(u64::from(now.wrapping_sub(info.dwTime))))
+    Ok(Duration::from_millis(u64::from(
+        now.wrapping_sub(info.dwTime),
+    )))
 }

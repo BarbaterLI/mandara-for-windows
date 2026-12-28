@@ -13,7 +13,8 @@ use mandara_platform::surface::Rect;
 use mandara_platform::{PlatformError, Result};
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, ENUM_CURRENT_SETTINGS, DEVMODEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW,
+    HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::USER_DEFAULT_SCREEN_DPI;
@@ -62,7 +63,12 @@ pub fn displays() -> Result<Vec<DisplayInfo>> {
 }
 
 /// The enumeration callback: pushes each monitor handle.
-unsafe extern "system" fn monitor_enum_proc(hmonitor: HMONITOR, _dc: HDC, _place: *mut RECT, data: LPARAM) -> windows::core::BOOL {
+unsafe extern "system" fn monitor_enum_proc(
+    hmonitor: HMONITOR,
+    _dc: HDC,
+    _place: *mut RECT,
+    data: LPARAM,
+) -> windows::core::BOOL {
     // SAFETY: the LPARAM carries the Vec the enumeration call owns.
     let monitors = data.0 as *mut Vec<HMONITOR>;
     unsafe { (*monitors).push(hmonitor) };
@@ -74,7 +80,12 @@ fn monitor_info(hmonitor: HMONITOR) -> Result<MONITORINFOEXW> {
     let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
     info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
     // SAFETY: cbSize is initialized; the cast is the API's documented shape.
-    let got = unsafe { GetMonitorInfoW(hmonitor, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO) };
+    let got = unsafe {
+        GetMonitorInfoW(
+            hmonitor,
+            &mut info as *mut MONITORINFOEXW as *mut MONITORINFO,
+        )
+    };
     if got.as_bool() {
         Ok(info)
     } else {
@@ -88,17 +99,22 @@ fn scale_for(hmonitor: HMONITOR) -> Result<f32> {
     let mut dpi_y = 0u32;
     // SAFETY: the out pointers are ours. VERIFY(windows 0.62): the
     // binding returns Result (shcore's HRESULT).
-    unsafe { GetDpiForMonitor(hmonitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }.map_err(crate::ffi::err)?;
+    unsafe { GetDpiForMonitor(hmonitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
+        .map_err(crate::ffi::err)?;
     Ok(dpi_x as f32 / REFERENCE_DPI as f32)
 }
 
 /// The current mode's refresh rate in hertz, when it is reported (0 and 1
 /// are the hardware's default rate, not a rate).
 fn refresh_hz(device: &[u16; 32]) -> Option<u32> {
-    let mut mode = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+    let mut mode = DEVMODEW {
+        dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+        ..Default::default()
+    };
     // SAFETY: the device name is the null-terminated `szDevice` from
     // `GetMonitorInfoW`, and `mode.dmSize` is initialized.
-    let found = unsafe { EnumDisplaySettingsW(pcwstr_of(device), ENUM_CURRENT_SETTINGS, &mut mode) };
+    let found =
+        unsafe { EnumDisplaySettingsW(pcwstr_of(device), ENUM_CURRENT_SETTINGS, &mut mode) };
     if !found.as_bool() || mode.dmDisplayFrequency <= 1 {
         return None;
     }
@@ -114,7 +130,12 @@ fn wide_array_to_string(chars: &[u16]) -> String {
 /// The physical rect divided by the scale: logical desktop coordinates.
 fn logical_rect(physical: RECT, scale: f32) -> Rect {
     let scaled = |value: i32| (f64::from(value) / f64::from(scale)).round() as i32;
-    Rect::new(scaled(physical.left), scaled(physical.top), scaled(physical.right - physical.left), scaled(physical.bottom - physical.top))
+    Rect::new(
+        scaled(physical.left),
+        scaled(physical.top),
+        scaled(physical.right - physical.left),
+        scaled(physical.bottom - physical.top),
+    )
 }
 
 /// PCWSTR of a fixed wide array that always carries its own null.

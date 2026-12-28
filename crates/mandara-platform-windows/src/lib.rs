@@ -129,21 +129,37 @@ impl PathsHost for WindowsPlatform {
 }
 
 impl SurfaceHost for WindowsPlatform {
-    fn set_input_region(&self, surface: SurfaceKey, region: &[Rect]) -> mandara_platform::Result<()> {
+    fn set_input_region(
+        &self,
+        surface: SurfaceKey,
+        region: &[Rect],
+    ) -> mandara_platform::Result<()> {
         // Stored, not applied: on Windows the hit region is enforced by
         // switching WS_EX_TRANSPARENT on and off as the cursor crosses it
         // (there is no per-rect input region API). The window layer calls
         // [`Self::refresh_hit_testing`] each frame it re-applies the region.
-        let mut regions = self.input_regions.lock().expect("input-region registry poisoned");
+        let mut regions = self
+            .input_regions
+            .lock()
+            .expect("input-region registry poisoned");
         regions.insert(surface.0, region.to_vec());
         Ok(())
     }
 
-    fn set_click_through(&self, surface: SurfaceKey, through: bool) -> mandara_platform::Result<()> {
+    fn set_click_through(
+        &self,
+        surface: SurfaceKey,
+        through: bool,
+    ) -> mandara_platform::Result<()> {
         click_through::set(Self::hwnd(surface), through)
     }
 
-    fn reserve_edge(&self, edge: Edge, thickness: f32, autohide: bool) -> mandara_platform::Result<EdgeReservation> {
+    fn reserve_edge(
+        &self,
+        edge: Edge,
+        thickness: f32,
+        autohide: bool,
+    ) -> mandara_platform::Result<EdgeReservation> {
         let Some(window) = &self.events else {
             return Err(mandara_platform::PlatformError::Unsupported(
                 "edge reservations need the events window (no session message queue?)".into(),
@@ -163,14 +179,21 @@ impl SurfaceHost for WindowsPlatform {
         )?;
         let token = format!("appbar-{}-{}", edge_name(edge), reservations.len());
         reservations.insert(token.clone(), bar);
-        Ok(EdgeReservation { token, edge, thickness })
+        Ok(EdgeReservation {
+            token,
+            edge,
+            thickness,
+        })
     }
 
     fn release_edge(&self, reservation: EdgeReservation) -> mandara_platform::Result<()> {
         let mut reservations = self.reservations.lock().expect("AppBar registry poisoned");
         match reservations.remove(&reservation.token) {
             Some(_bar) => Ok(()), // Drop removes it (ABM_REMOVE).
-            None => Err(mandara_platform::PlatformError::Unsupported(format!("no such edge reservation: {}", reservation.token))),
+            None => Err(mandara_platform::PlatformError::Unsupported(format!(
+                "no such edge reservation: {}",
+                reservation.token
+            ))),
         }
     }
 
@@ -198,21 +221,31 @@ impl AppearanceHost for WindowsPlatform {
 }
 
 impl SystemEvents for WindowsPlatform {
-    fn subscribe_session(&self) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::SessionEvent>> {
+    fn subscribe_session(
+        &self,
+    ) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::SessionEvent>>
+    {
         self.events
             .as_ref()
             .ok_or_else(no_events_window)
             .and_then(|window| window.subscribe_session())
     }
 
-    fn subscribe_clipboard(&self) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::ClipboardEvent>> {
+    fn subscribe_clipboard(
+        &self,
+    ) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::ClipboardEvent>>
+    {
         self.events
             .as_ref()
             .ok_or_else(no_events_window)
             .and_then(|window| window.subscribe_clipboard())
     }
 
-    fn subscribe_appearance(&self) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::AppearanceEvent>> {
+    fn subscribe_appearance(
+        &self,
+    ) -> mandara_platform::Result<
+        std::sync::mpsc::Receiver<mandara_platform::system::AppearanceEvent>,
+    > {
         self.events
             .as_ref()
             .ok_or_else(no_events_window)
@@ -226,7 +259,9 @@ impl WindowsPlatform {
     /// and receives them while inside it. Call this whenever a frame
     /// re-applies regions (the plan's §4.4 input-region design).
     pub fn refresh_hit_testing(&self, cursor: (i32, i32)) {
-        let Ok(regions) = self.input_regions.lock() else { return };
+        let Ok(regions) = self.input_regions.lock() else {
+            return;
+        };
         for (hwnd, region) in regions.iter() {
             let inside = region.iter().any(|r| {
                 cursor.0 >= r.x && cursor.0 < r.x + r.w && cursor.1 >= r.y && cursor.1 < r.y + r.h

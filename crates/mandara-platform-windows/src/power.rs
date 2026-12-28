@@ -34,7 +34,11 @@ pub fn status() -> Result<PowerStatus> {
         Some(BatteryState {
             // 255 means unknown: the battery exists but its charge is not
             // reported; show full rather than a nonsense 255%.
-            percent: if status.BatteryLifePercent == UNKNOWN { 100 } else { status.BatteryLifePercent.min(100) },
+            percent: if status.BatteryLifePercent == UNKNOWN {
+                100
+            } else {
+                status.BatteryLifePercent.min(100)
+            },
             charging: status.BatteryFlag & BATTERY_FLAG_CHARGING != 0,
             time_left: if status.BatteryLifeTime == u32::MAX {
                 None
@@ -43,5 +47,8 @@ pub fn status() -> Result<PowerStatus> {
             },
         })
     };
-    Ok(PowerStatus { on_ac: status.ACLineStatus == 1, battery })
+    Ok(PowerStatus {
+        on_ac: status.ACLineStatus == 1,
+        battery,
+    })
 }
