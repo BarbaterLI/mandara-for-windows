@@ -201,7 +201,7 @@ impl SystemEvents for WindowsPlatform {
     fn subscribe_session(&self) -> mandara_platform::Result<std::sync::mpsc::Receiver<mandara_platform::system::SessionEvent>> {
         self.events
             .as_ref()
-            .ok_or_else(|| no_events_window())
+            .ok_or_else(no_events_window)
             .and_then(|window| window.subscribe_session())
     }
 

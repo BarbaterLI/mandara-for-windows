@@ -10,7 +10,6 @@ authors.workspace = true
 workspace = true
 
 [dependencies]
-mandara-platform.workspace = true
 
 # The same `windows` binding GPUI's own Windows platform links (0.62, one
 # copy in the tree). Features beyond GPUI's are the ones the process
@@ -19,6 +18,9 @@ mandara-platform.workspace = true
 # DataExchange, SystemInformation, Input_KeyboardAndMouse, Globalization)
 # are VERIFY(windows 0.62) candidates at the first Windows compile.
 [target.'cfg(windows)'.dependencies]
+# The contracts this crate implements; the crate is empty on other targets,
+# so the dependency is Windows-only too.
+mandara-platform.workspace = true
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Globalization",

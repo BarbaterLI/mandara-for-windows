@@ -36,6 +36,12 @@ impl RunKeyAutostart {
     }
 }
 
+impl Default for RunKeyAutostart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AutostartControl for RunKeyAutostart {
     fn current(&self) -> Option<String> {
         self.current.clone()
