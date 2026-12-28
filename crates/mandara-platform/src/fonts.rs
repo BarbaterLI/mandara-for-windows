@@ -68,7 +68,11 @@ struct Entry<'a> {
 /// readable name table. The function is pure, so it is tested on every
 /// platform.
 pub fn font_full_name(font: &[u8]) -> Option<String> {
-    let u16_at = |bytes: &[u8], offset: usize| -> Option<u16> { Some(u16::from_be_bytes(bytes.get(offset..offset + 2)?.try_into().ok()?)) };
+    let u16_at = |bytes: &[u8], offset: usize| -> Option<u16> {
+        Some(u16::from_be_bytes(
+            bytes.get(offset..offset + 2)?.try_into().ok()?,
+        ))
+    };
     let tables = u16_at(font, 4)? as usize;
     let name_table = (0..tables).find_map(|table| {
         let record = SFNT_HEADER_BYTES + table * SFNT_RECORD_BYTES;
@@ -76,16 +80,34 @@ pub fn font_full_name(font: &[u8]) -> Option<String> {
             return None;
         }
         let at = u32::from_be_bytes(font.get(record + 8..record + 12)?.try_into().ok()?) as usize;
-        Some(font.get(at..)?)
+        font.get(at..)
     })?;
     let entries = entries(name_table)?;
-    pick(&entries, PLATFORM_WINDOWS, LANGUAGE_WINDOWS_ENGLISH, |encoding| ENCODINGS_UTF16.contains(&encoding), decode_utf16)
-        .or_else(|| pick(&entries, PLATFORM_MACINTOSH, LANGUAGE_MAC_ENGLISH, |encoding| encoding == ENCODING_MAC_ROMAN, decode_mac_roman))
+    pick(
+        &entries,
+        PLATFORM_WINDOWS,
+        LANGUAGE_WINDOWS_ENGLISH,
+        |encoding| ENCODINGS_UTF16.contains(&encoding),
+        decode_utf16,
+    )
+    .or_else(|| {
+        pick(
+            &entries,
+            PLATFORM_MACINTOSH,
+            LANGUAGE_MAC_ENGLISH,
+            |encoding| encoding == ENCODING_MAC_ROMAN,
+            decode_mac_roman,
+        )
+    })
 }
 
 /// The name table's records, as far as the bytes go.
 fn entries(name: &[u8]) -> Option<Vec<Entry<'_>>> {
-    let u16_at = |offset: usize| -> Option<u16> { Some(u16::from_be_bytes(name.get(offset..offset + 2)?.try_into().ok()?)) };
+    let u16_at = |offset: usize| -> Option<u16> {
+        Some(u16::from_be_bytes(
+            name.get(offset..offset + 2)?.try_into().ok()?,
+        ))
+    };
     let records = u16_at(2)? as usize;
     let strings_at = u16_at(4)? as usize;
     (0..records)
@@ -106,9 +128,20 @@ fn entries(name: &[u8]) -> Option<Vec<Entry<'_>>> {
 /// The full-name string of the records of `platform` whose encoding
 /// passes `encoding_ok`: the English one when there is one, else the
 /// first. Decoded by `decode`.
-fn pick(entries: &[Entry<'_>], platform: u16, english: u16, encoding_ok: impl Fn(u16) -> bool, decode: fn(&[u8]) -> Option<String>) -> Option<String> {
-    let of_platform = |entry: &Entry<'_>| entry.name_id == NAME_FULL && entry.platform == platform && encoding_ok(entry.encoding);
-    let chosen = entries.iter().find(|entry| of_platform(entry) && entry.language == english).or_else(|| entries.iter().find(|entry| of_platform(entry)))?;
+fn pick(
+    entries: &[Entry<'_>],
+    platform: u16,
+    english: u16,
+    encoding_ok: impl Fn(u16) -> bool,
+    decode: fn(&[u8]) -> Option<String>,
+) -> Option<String> {
+    let of_platform = |entry: &Entry<'_>| {
+        entry.name_id == NAME_FULL && entry.platform == platform && encoding_ok(entry.encoding)
+    };
+    let chosen = entries
+        .iter()
+        .find(|entry| of_platform(entry) && entry.language == english)
+        .or_else(|| entries.iter().find(|entry| of_platform(entry)))?;
     decode(chosen.text)
 }
 
@@ -117,7 +150,12 @@ fn decode_utf16(text: &[u8]) -> Option<String> {
     if text.is_empty() || text.len() % 2 != 0 {
         return None;
     }
-    let words = text.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect::<Vec<u16>>();
+    let words = text
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_be_bytes(*pair))
+        .collect::<Vec<u16>>();
     Some(String::from_utf16_lossy(&words))
 }
 
@@ -133,7 +171,18 @@ mod tests {
 
     /// A font file holding one `name` table, as the parser reads it.
     fn font(entries: &[(u16, u16, u16, &str)]) -> Vec<u8> {
-        let strings: Vec<u8> = entries.iter().flat_map(|(_, _, _, text)| text.encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        // A Windows record's string is UTF-16; a Macintosh one is single bytes.
+        let encoded = |platform: &u16, text: &str| {
+            if *platform == PLATFORM_MACINTOSH {
+                text.as_bytes().to_vec()
+            } else {
+                text.encode_utf16().flat_map(u16::to_be_bytes).collect()
+            }
+        };
+        let strings: Vec<u8> = entries
+            .iter()
+            .flat_map(|(platform, _, _, text)| encoded(platform, text))
+            .collect();
         let mut file = Vec::new();
         file.extend_from_slice(&0x0001_0000u32.to_be_bytes()); // TrueType's version
         file.extend_from_slice(&1u16.to_be_bytes()); // one table
@@ -154,7 +203,7 @@ mod tests {
             file.extend_from_slice(&encoding.to_be_bytes());
             file.extend_from_slice(&language.to_be_bytes());
             file.extend_from_slice(&NAME_FULL.to_be_bytes());
-            let bytes = text.encode_utf16().count() * 2;
+            let bytes = encoded(platform, text).len();
             file.extend_from_slice(&(bytes as u16).to_be_bytes());
             file.extend_from_slice(&(offset as u16).to_be_bytes());
             offset += bytes;
@@ -172,19 +221,35 @@ mod tests {
 
     #[test]
     fn the_windows_record_names_the_font() {
-        let file = font(&[(WINDOWS, UCS_2, LANGUAGE_WINDOWS_ENGLISH, "Mandara Sans Bold")]);
+        let file = font(&[(
+            WINDOWS,
+            UCS_2,
+            LANGUAGE_WINDOWS_ENGLISH,
+            "Mandara Sans Bold",
+        )]);
         assert_eq!(font_full_name(&file).as_deref(), Some("Mandara Sans Bold"));
     }
 
     #[test]
     fn english_wins_over_another_language() {
-        let file = font(&[(WINDOWS, UCS_2, FRENCH, "Mandara gras"), (WINDOWS, UCS_2, LANGUAGE_WINDOWS_ENGLISH, "Mandara Sans Bold")]);
+        let file = font(&[
+            (WINDOWS, UCS_2, FRENCH, "Mandara gras"),
+            (
+                WINDOWS,
+                UCS_2,
+                LANGUAGE_WINDOWS_ENGLISH,
+                "Mandara Sans Bold",
+            ),
+        ]);
         assert_eq!(font_full_name(&file).as_deref(), Some("Mandara Sans Bold"));
     }
 
     #[test]
     fn any_windows_record_beats_the_macintosh_one() {
-        let file = font(&[(MAC, ROMAN, LANGUAGE_MAC_ENGLISH, "Mandara Sans Bold Roman"), (WINDOWS, UCS_2, FRENCH, "Mandara gras")]);
+        let file = font(&[
+            (MAC, ROMAN, LANGUAGE_MAC_ENGLISH, "Mandara Sans Bold Roman"),
+            (WINDOWS, UCS_2, FRENCH, "Mandara gras"),
+        ]);
         assert_eq!(font_full_name(&file).as_deref(), Some("Mandara gras"));
     }
 
@@ -206,11 +271,21 @@ mod tests {
     #[test]
     fn a_file_without_a_name_table_has_no_full_name() {
         assert_eq!(font_full_name(&[0; 64]), None);
-        let mut other = font(&[(WINDOWS, UCS_2, LANGUAGE_WINDOWS_ENGLISH, "Mandara Sans Bold")]);
+        let mut other = font(&[(
+            WINDOWS,
+            UCS_2,
+            LANGUAGE_WINDOWS_ENGLISH,
+            "Mandara Sans Bold",
+        )]);
         other[SFNT_HEADER_BYTES..SFNT_HEADER_BYTES + 4].copy_from_slice(b"cmap");
         assert_eq!(font_full_name(&other), None);
         // Truncated in the middle of the directory.
-        let file = font(&[(WINDOWS, UCS_2, LANGUAGE_WINDOWS_ENGLISH, "Mandara Sans Bold")]);
+        let file = font(&[(
+            WINDOWS,
+            UCS_2,
+            LANGUAGE_WINDOWS_ENGLISH,
+            "Mandara Sans Bold",
+        )]);
         assert_eq!(font_full_name(&file[..file.len() / 2]), None);
     }
 }

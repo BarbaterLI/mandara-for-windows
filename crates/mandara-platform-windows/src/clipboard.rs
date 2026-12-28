@@ -14,9 +14,12 @@ use mandara_platform::clipboard::{ImageBytes, dib_to_image};
 use mandara_platform::{ClipboardHost, PlatformError, Result};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    SetClipboardData,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
 use windows::Win32::System::Ole::{CF_DIB, CF_UNICODETEXT, CLIPBOARD_FORMAT};
 
 use crate::ffi;
@@ -34,8 +37,15 @@ impl ClipboardHost for crate::WindowsPlatform {
         };
         // The text is a null-terminated UTF-16 string; the terminator (and
         // whatever the block pads it with) stops the string.
-        let end = bytes.chunks_exact(2).position(|pair| pair == [0, 0]).unwrap_or(bytes.len() / 2 * 2);
-        let words: Vec<u16> = bytes[..end].chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+        let (units, _odd) = bytes.as_chunks::<2>();
+        let end = units
+            .iter()
+            .position(|pair| *pair == [0, 0])
+            .unwrap_or(units.len());
+        let words: Vec<u16> = units[..end]
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
         Ok(Some(String::from_utf16_lossy(&words)))
     }
 
@@ -44,7 +54,11 @@ impl ClipboardHost for crate::WindowsPlatform {
         // takes it, and an empty-handed open leaves nothing to free.
         let _open = ClipboardLock::acquire()?;
         // The string with its terminator, as UTF-16 bytes.
-        let bytes: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+        let bytes: Vec<u8> = text
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect();
         let memory = unsafe { GlobalAlloc(GMEM_MOVEABLE, bytes.len()) }.map_err(ffi::err)?;
         // SAFETY: the block was just allocated with that many bytes.
         let target = unsafe { GlobalLock(memory) } as *mut u8;
@@ -66,7 +80,8 @@ impl ClipboardHost for crate::WindowsPlatform {
         }
         // SAFETY: the clipboard is open; the block is unlocked and sized.
         // From here the system owns the memory.
-        unsafe { SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0))) }.map_err(|ffi::err)?;
+        unsafe { SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0))) }
+            .map_err(ffi::err)?;
         Ok(())
     }
 
@@ -98,7 +113,8 @@ fn clipboard_bytes(format: CLIPBOARD_FORMAT) -> Result<Option<Vec<u8>>> {
     // SAFETY: as above.
     let size = unsafe { GlobalSize(memory) };
     // SAFETY: `size` bytes are readable behind the locked pointer.
-    let bytes = unsafe { std::ptr::slice_from_raw_parts(pointer, size) }.to_vec();
+    // SAFETY: as above; `size` bytes are readable behind the locked pointer.
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, size) }.to_vec();
     // SAFETY: the memory is the one locked above.
     let _ = unsafe { GlobalUnlock(memory) };
     Ok(Some(bytes))

@@ -8,13 +8,17 @@ use std::path::{Path, PathBuf};
 
 use mandara_platform::fonts::{InstalledFont, font_full_name};
 use mandara_platform::{FontHost, PlatformError, Result};
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, HWND_BROADCAST, WIN32_ERROR};
-use windows::Win32::Graphics::Gdi::{AddFontResourceExW, FONT_RESOURCE_CHARACTERISTICS, RemoveFontResourceExW};
-use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteValueW,
-    RegSetValueExW,
+use windows::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, LPARAM, WIN32_ERROR, WPARAM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{LPARAM, PostMessageW, WM_FONTCHANGE, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    AddFontResourceExW, FONT_RESOURCE_CHARACTERISTICS, RemoveFontResourceExW,
+};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+    RegCreateKeyExW, RegDeleteValueW, RegSetValueExW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, PostMessageW, WM_FONTCHANGE};
 
 use crate::ffi;
 
@@ -43,7 +47,10 @@ impl FontHost for crate::WindowsPlatform {
         record(&full_name, &path)?;
         load(&path)?;
         announce_change();
-        Ok(InstalledFont { full_name, file_name: file_name.to_string() })
+        Ok(InstalledFont {
+            full_name,
+            file_name: file_name.to_string(),
+        })
     }
 
     fn uninstall_for_user(&self, font: &InstalledFont) -> Result<()> {
@@ -75,7 +82,11 @@ fn font_dir() -> PathBuf {
 
 /// The full name to record when the file has none: the file's stem.
 fn stem_of(file_name: &str) -> String {
-    Path::new(file_name).file_stem().and_then(|stem| stem.to_str()).unwrap_or(file_name).to_string()
+    Path::new(file_name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(file_name)
+        .to_string()
 }
 
 /// Loads the font file for this session (the system adds none of its
@@ -112,7 +123,13 @@ fn record(full_name: &str, path: &Path) -> Result<()> {
     let key = open_font_key()?;
     let (owned, name) = ffi::pcw(&format!("{full_name}{RECORD_SUFFIX}"));
     // `REG_SZ`: the path, wide, with its terminator.
-    let bytes: Vec<u8> = path.display().to_string().encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+    let bytes: Vec<u8> = path
+        .display()
+        .to_string()
+        .encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect();
     // SAFETY: the value name and the data are ours; the key is open.
     let written = unsafe { RegSetValueExW(key, name, None, REG_SZ, Some(&bytes)) };
     drop(owned);
@@ -171,6 +188,8 @@ fn win32(code: WIN32_ERROR) -> Result<()> {
     if code == ERROR_SUCCESS {
         Ok(())
     } else {
-        Err(PlatformError::Io(std::io::Error::from_raw_os_error(code.0 as i32)))
+        Err(PlatformError::Io(std::io::Error::from_raw_os_error(
+            code.0 as i32,
+        )))
     }
 }

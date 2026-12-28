@@ -69,12 +69,20 @@ const MASKS_AT: usize = 40;
 /// function is pure, so the decoding is tested on every platform.
 pub fn dib_to_image(dib: &[u8]) -> Option<ImageBytes> {
     let header = dib.get(..DIB_HEADER_BYTES)?;
-    let u32_at = |bytes: &[u8], offset: usize| -> Option<u32> { Some(u32::from_le_bytes(bytes.get(offset..offset + 4)?.try_into().ok()?)) };
-    let u16_at = |bytes: &[u8], offset: usize| -> Option<u16> { Some(u16::from_le_bytes(bytes.get(offset..offset + 2)?.try_into().ok()?)) };
+    let u32_at = |bytes: &[u8], offset: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(
+            bytes.get(offset..offset + 4)?.try_into().ok()?,
+        ))
+    };
+    let u16_at = |bytes: &[u8], offset: usize| -> Option<u16> {
+        Some(u16::from_le_bytes(
+            bytes.get(offset..offset + 2)?.try_into().ok()?,
+        ))
+    };
     let header_bytes = u32_at(header, 0)? as usize;
     let signed_height = i32::from_le_bytes(header.get(8..12)?.try_into().ok()?);
     let width = u32::try_from(i32::from_le_bytes(header.get(4..8)?.try_into().ok()?)).ok()?;
-    let height = u32::try_from(signed_height.unsigned_abs()).ok()?;
+    let height = signed_height.unsigned_abs();
     let planes = u16_at(header, 12)?;
     let bits = u16_at(header, 14)?;
     let compression = u32_at(header, 16)?;
@@ -101,7 +109,10 @@ pub fn dib_to_image(dib: &[u8]) -> Option<ImageBytes> {
         // Only the standard layout is read; another order of channels is
         // refused rather than guessed.
         let masks = dib.get(MASKS_AT..MASKS_AT + DIB_MASKS_BYTES)?;
-        if u32_at(masks, 0)? != MASK_RED || u32_at(masks, 4)? != MASK_GREEN || u32_at(masks, 8)? != MASK_BLUE {
+        if u32_at(masks, 0)? != MASK_RED
+            || u32_at(masks, 4)? != MASK_GREEN
+            || u32_at(masks, 8)? != MASK_BLUE
+        {
             return None;
         }
     }
@@ -127,11 +138,15 @@ pub fn dib_to_image(dib: &[u8]) -> Option<ImageBytes> {
         }
     }
     if !any_alpha {
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             pixel[3] = u8::MAX;
         }
     }
-    Some(ImageBytes { width, height, rgba })
+    Some(ImageBytes {
+        width,
+        height,
+        rgba,
+    })
 }
 
 #[cfg(test)]
@@ -156,12 +171,16 @@ mod tests {
     /// Two rows of two pixels, each padded to four bytes: the bottom
     /// row first, as a positive-height DIB stores them.
     const ROWS_24: [u8; 16] = [
-        30, 20, 10, 0, 60, 50, 40, 0, // bottom: (B, G, R) = (30, 20, 10), (60, 50, 40)
-        90, 80, 70, 0, 120, 110, 100, 0, // top
+        30, 20, 10, 60, 50, 40, 0,
+        0, // bottom: (B, G, R) = (30, 20, 10), (60, 50, 40), then the row's padding
+        90, 80, 70, 120, 110, 100, 0, 0, // top
     ];
 
     fn rgba(pixels: &[[u8; 4]]) -> Vec<u8> {
-        pixels.iter().flat_map(|pixel| pixel.iter().copied()).collect()
+        pixels
+            .iter()
+            .flat_map(|pixel| pixel.iter().copied())
+            .collect()
     }
 
     #[test]
@@ -172,7 +191,12 @@ mod tests {
         assert_eq!((image.width, image.height), (2, 2));
         assert_eq!(
             image.rgba,
-            rgba(&[[70, 80, 90, 255], [100, 110, 120, 255], [10, 20, 30, 255], [40, 50, 60, 255]])
+            rgba(&[
+                [70, 80, 90, 255],
+                [100, 110, 120, 255],
+                [10, 20, 30, 255],
+                [40, 50, 60, 255]
+            ])
         );
     }
 
@@ -185,7 +209,12 @@ mod tests {
         // are already top-down, so the first row comes first.
         assert_eq!(
             image.rgba,
-            rgba(&[[10, 20, 30, 255], [40, 50, 60, 255], [70, 80, 90, 255], [100, 110, 120, 255]])
+            rgba(&[
+                [10, 20, 30, 255],
+                [40, 50, 60, 255],
+                [70, 80, 90, 255],
+                [100, 110, 120, 255]
+            ])
         );
     }
 

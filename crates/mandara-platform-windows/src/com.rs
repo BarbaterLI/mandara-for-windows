@@ -10,5 +10,10 @@ pub(crate) fn ensure_com() {
     // SAFETY: no reserved parameter; the multi-threaded apartment is what
     // the callbacks and the calls of the audio and media hosts are
     // written for.
-    let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+    let _ = unsafe {
+        windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_MULTITHREADED,
+        )
+    };
 }

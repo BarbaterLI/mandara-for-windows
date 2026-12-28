@@ -78,7 +78,10 @@ mod tests {
 
     #[test]
     fn a_second_of_ticks_is_a_second() {
-        assert_eq!(from_ticks(i64::try_from(TICKS_PER_SECOND).expect("fits")), Some(Duration::from_secs(1)));
+        assert_eq!(
+            from_ticks(i64::try_from(TICKS_PER_SECOND).expect("fits")),
+            Some(Duration::from_secs(1))
+        );
         assert_eq!(from_ticks(0), Some(Duration::ZERO));
         assert_eq!(from_ticks(-1), None);
     }

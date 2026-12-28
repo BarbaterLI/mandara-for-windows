@@ -11,18 +11,20 @@ use std::sync::{Arc, Mutex};
 
 use mandara_platform::audio::{AudioEvent, AudioSession, Volume, clamp_level};
 use mandara_platform::{AudioHost, PlatformError, Result};
-use windows::core::{GUID, PCWSTR, implement};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY};
-use windows::Win32::Media::Audio::{
-    AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, EDataFlow, ERole, IAudioEndpointVolumeCallback, IAudioSessionControl,
-    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, IMMNotificationClient, ISimpleAudioVolume,
-    eMultimedia, eRender,
+use windows::Win32::Media::Audio::Endpoints::{
+    IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
 };
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::{
+    AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, EDataFlow, ERole, IAudioSessionControl,
+    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+    IMMNotificationClient, IMMNotificationClient_Impl, ISimpleAudioVolume, eMultimedia, eRender,
+};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::core::{GUID, Interface, PCWSTR, implement};
 
 use crate::ffi;
 
@@ -47,7 +49,10 @@ impl IAudioEndpointVolumeCallback_Impl for VolumeCallback_Impl {
         let data = unsafe { &*notify };
         crate::fanout::push(
             &self.subscribers,
-            AudioEvent::Output(Volume { level: clamp_level(data.fMasterVolume), muted: data.bMuted.as_bool() }),
+            AudioEvent::Output(Volume {
+                level: clamp_level(data.fMasterVolume),
+                muted: data.bMuted.as_bool(),
+            }),
         );
         Ok(())
     }
@@ -62,7 +67,11 @@ struct DeviceNotification {
 }
 
 impl IMMNotificationClient_Impl for DeviceNotification_Impl {
-    fn OnDeviceStateChanged(&self, _device_id: &PCWSTR, _new_state: DEVICE_STATE) -> windows::core::Result<()> {
+    fn OnDeviceStateChanged(
+        &self,
+        _device_id: &PCWSTR,
+        _new_state: DEVICE_STATE,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
 
@@ -74,7 +83,12 @@ impl IMMNotificationClient_Impl for DeviceNotification_Impl {
         Ok(())
     }
 
-    fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _device_id: &PCWSTR) -> windows::core::Result<()> {
+    fn OnDefaultDeviceChanged(
+        &self,
+        flow: EDataFlow,
+        role: ERole,
+        _device_id: &PCWSTR,
+    ) -> windows::core::Result<()> {
         if flow == eRender && role == eMultimedia {
             self.stale.store(true, Ordering::Release);
             crate::fanout::push(&self.subscribers, AudioEvent::Sessions);
@@ -82,7 +96,11 @@ impl IMMNotificationClient_Impl for DeviceNotification_Impl {
         Ok(())
     }
 
-    fn OnPropertyValueChanged(&self, _device_id: &PCWSTR, _key: &PROPERTYKEY) -> windows::core::Result<()> {
+    fn OnPropertyValueChanged(
+        &self,
+        _device_id: &PCWSTR,
+        _key: &PROPERTYKEY,
+    ) -> windows::core::Result<()> {
         Ok(())
     }
 }
@@ -114,14 +132,22 @@ impl AudioState {
         crate::com::ensure_com();
         // SAFETY: the class id is the device enumerator's; no outer
         // unknown, any server.
-        let enumerator: IMMDeviceEnumerator = unsafe { CoCreateInstance(&CLSID_MMDEVICEENUMERATOR, None, CLSCTX_ALL) }.map_err(ffi::err)?;
+        let enumerator: IMMDeviceEnumerator =
+            unsafe { CoCreateInstance(&CLSID_MMDEVICEENUMERATOR, None, CLSCTX_ALL) }
+                .map_err(ffi::err)?;
         let subscribers: Subscribers = Arc::default();
         let stale = Arc::new(AtomicBool::new(false));
-        let notification: IMMNotificationClient = DeviceNotification { subscribers: Arc::clone(&subscribers), stale: Arc::clone(&stale) }.into();
+        let notification: IMMNotificationClient = DeviceNotification {
+            subscribers: Arc::clone(&subscribers),
+            stale: Arc::clone(&stale),
+        }
+        .into();
         // SAFETY: the callback implements the notification interface; the
         // registration ends with this object.
-        unsafe { enumerator.RegisterEndpointNotificationCallback(&notification) }.map_err(ffi::err)?;
-        let (endpoint, sessions, volume_callback) = match default_output(&enumerator, &subscribers) {
+        unsafe { enumerator.RegisterEndpointNotificationCallback(&notification) }
+            .map_err(ffi::err)?;
+        let (endpoint, sessions, volume_callback) = match default_output(&enumerator, &subscribers)
+        {
             Ok(opened) => opened,
             Err(err) => {
                 // SAFETY: the registration made above, undone.
@@ -129,7 +155,15 @@ impl AudioState {
                 return Err(err);
             }
         };
-        Ok(Self { enumerator, endpoint, sessions, subscribers, volume_callback, notification, stale })
+        Ok(Self {
+            enumerator,
+            endpoint,
+            sessions,
+            subscribers,
+            volume_callback,
+            notification,
+            stale,
+        })
     }
 
     /// Whether the default device changed since the state was opened.
@@ -141,16 +175,26 @@ impl AudioState {
         // SAFETY: the default output's endpoint volume, by the handle
         // this state owns.
         unsafe {
-            let level = self.endpoint.GetMasterVolumeLevelScalar().map_err(ffi::err)?;
+            let level = self
+                .endpoint
+                .GetMasterVolumeLevelScalar()
+                .map_err(ffi::err)?;
             let muted = self.endpoint.GetMute().map_err(ffi::err)?.as_bool();
-            Ok(Volume { level: clamp_level(level), muted })
+            Ok(Volume {
+                level: clamp_level(level),
+                muted,
+            })
         }
     }
 
     fn set_output_level(&self, level: f32) -> Result<()> {
         // SAFETY: as above; no event context (the caller is told apart
         // by nothing).
-        unsafe { self.endpoint.SetMasterVolumeLevelScalar(clamp_level(level), std::ptr::null()) }.map_err(ffi::err)
+        unsafe {
+            self.endpoint
+                .SetMasterVolumeLevelScalar(clamp_level(level), std::ptr::null())
+        }
+        .map_err(ffi::err)
     }
 
     fn set_output_muted(&self, muted: bool) -> Result<()> {
@@ -166,7 +210,9 @@ impl AudioState {
             let count = enumerator.GetCount().map_err(ffi::err)?;
             let mut sessions = Vec::with_capacity(count.max(0) as usize);
             for index in 0..count {
-                let Ok(control) = enumerator.GetSession(index) else { continue };
+                let Ok(control) = enumerator.GetSession(index) else {
+                    continue;
+                };
                 sessions.extend(session_info(&control));
             }
             Ok(sessions)
@@ -174,23 +220,35 @@ impl AudioState {
     }
 
     /// Finds one application's session and runs `set` on its volume.
-    fn set_session(&self, session: &AudioSession, set: impl FnOnce(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
+    fn set_session(
+        &self,
+        session: &AudioSession,
+        set: impl FnOnce(&ISimpleAudioVolume) -> Result<()>,
+    ) -> Result<()> {
         // SAFETY: the session enumerator of the default output; every
         // interface is queried from what it hands back.
         unsafe {
             let enumerator = self.sessions.GetSessionEnumerator().map_err(ffi::err)?;
             let count = enumerator.GetCount().map_err(ffi::err)?;
             for index in 0..count {
-                let Ok(control) = enumerator.GetSession(index) else { continue };
-                let Ok(detailed) = control.cast::<IAudioSessionControl2>() else { continue };
-                let Ok(process_id) = detailed.GetProcessId() else { continue };
+                let Ok(control) = enumerator.GetSession(index) else {
+                    continue;
+                };
+                let Ok(detailed) = control.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let Ok(process_id) = detailed.GetProcessId() else {
+                    continue;
+                };
                 if process_id == session.process_id {
                     let volume: ISimpleAudioVolume = control.cast().map_err(ffi::err)?;
                     return set(&volume);
                 }
             }
         }
-        Err(PlatformError::Unsupported("no session of that process is on the default output".into()))
+        Err(PlatformError::Unsupported(
+            "no session of that process is on the default output".into(),
+        ))
     }
 }
 
@@ -200,24 +258,43 @@ impl Drop for AudioState {
         // SAFETY: both callbacks were registered by the constructor and
         // outlive it.
         unsafe {
-            let _ = self.endpoint.UnregisterControlChangeNotify(&self.volume_callback);
-            let _ = self.enumerator.UnregisterEndpointNotificationCallback(&self.notification);
+            let _ = self
+                .endpoint
+                .UnregisterControlChangeNotify(&self.volume_callback);
+            let _ = self
+                .enumerator
+                .UnregisterEndpointNotificationCallback(&self.notification);
         }
     }
 }
 
 /// Opens the default multimedia output and registers the volume callback
 /// on it.
-fn default_output(enumerator: &IMMDeviceEnumerator, subscribers: &Subscribers) -> Result<(IAudioEndpointVolume, IAudioSessionManager2, IAudioEndpointVolumeCallback)> {
+fn default_output(
+    enumerator: &IMMDeviceEnumerator,
+    subscribers: &Subscribers,
+) -> Result<(
+    IAudioEndpointVolume,
+    IAudioSessionManager2,
+    IAudioEndpointVolumeCallback,
+)> {
     // SAFETY: the default render device, when there is one; both
     // interfaces come from activating it in-process, with no parameters;
     // the callback implements the volume callback interface.
     unsafe {
-        let device: IMMDevice = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia).map_err(ffi::err)?;
+        let device: IMMDevice = enumerator
+            .GetDefaultAudioEndpoint(eRender, eMultimedia)
+            .map_err(ffi::err)?;
         let endpoint: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).map_err(ffi::err)?;
-        let sessions: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None).map_err(ffi::err)?;
-        let callback: IAudioEndpointVolumeCallback = VolumeCallback { subscribers: Arc::clone(subscribers) }.into();
-        endpoint.RegisterControlChangeNotify(&callback).map_err(ffi::err)?;
+        let sessions: IAudioSessionManager2 =
+            device.Activate(CLSCTX_ALL, None).map_err(ffi::err)?;
+        let callback: IAudioEndpointVolumeCallback = VolumeCallback {
+            subscribers: Arc::clone(subscribers),
+        }
+        .into();
+        endpoint
+            .RegisterControlChangeNotify(&callback)
+            .map_err(ffi::err)?;
         Ok((endpoint, sessions, callback))
     }
 }
@@ -239,8 +316,19 @@ fn session_info(control: &IAudioSessionControl) -> Option<AudioSession> {
         CoTaskMemFree(Some(name.0 as *const core::ffi::c_void));
         (process_id, level, muted, named)
     };
-    let display_name = if named.is_empty() { process_name(process_id).unwrap_or(format!("process {process_id}")) } else { named };
-    Some(AudioSession { process_id, display_name, volume: Volume { level: clamp_level(level), muted } })
+    let display_name = if named.is_empty() {
+        process_name(process_id).unwrap_or(format!("process {process_id}"))
+    } else {
+        named
+    };
+    Some(AudioSession {
+        process_id,
+        display_name,
+        volume: Volume {
+            level: clamp_level(level),
+            muted,
+        },
+    })
 }
 
 /// The process's executable name, for a session that set no name.
@@ -250,14 +338,27 @@ fn process_name(process_id: u32) -> Option<String> {
     // SAFETY: a read-only query on the process; the handle is closed
     // below, and the buffer is sized by its own length.
     unsafe {
-        let process: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
-        let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, windows::core::PWSTR(path.as_mut_ptr()), &mut length).is_ok();
+        let process: HANDLE =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id).ok()?;
+        let named = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(path.as_mut_ptr()),
+            &mut length,
+        )
+        .is_ok();
         let _ = CloseHandle(process);
         if !named {
             return None;
         }
         let image = String::from_utf16_lossy(&path[..length as usize]);
-        Some(image.rsplit(SEPARATORS).next().unwrap_or(&image).to_string())
+        Some(
+            image
+                .rsplit(SEPARATORS)
+                .next()
+                .unwrap_or(&image)
+                .to_string(),
+        )
     }
 }
 
@@ -265,10 +366,9 @@ impl crate::WindowsPlatform {
     /// The default output's state: opened now if this is the first call,
     /// and reopened when the default device changed since.
     pub(crate) fn audio(&self) -> Result<Arc<AudioState>> {
-        let mut slot = self
-            .audio
-            .lock()
-            .map_err(|_| PlatformError::Io(std::io::Error::other("the audio state's lock is poisoned")))?;
+        let mut slot = self.audio.lock().map_err(|_| {
+            PlatformError::Io(std::io::Error::other("the audio state's lock is poisoned"))
+        })?;
         if let Some(current) = slot.as_ref().filter(|state| !state.is_stale()) {
             return Ok(Arc::clone(current));
         }
@@ -298,7 +398,8 @@ impl AudioHost for crate::WindowsPlatform {
     fn set_session_level(&self, session: &AudioSession, level: f32) -> Result<()> {
         self.audio()?.set_session(session, |volume| {
             // SAFETY: `volume` is the session's own volume interface; no event context.
-            unsafe { volume.SetMasterVolume(clamp_level(level), std::ptr::null()) }.map_err(ffi::err)
+            unsafe { volume.SetMasterVolume(clamp_level(level), std::ptr::null()) }
+                .map_err(ffi::err)
         })
     }
 
@@ -315,7 +416,11 @@ impl AudioHost for crate::WindowsPlatform {
         state
             .subscribers
             .lock()
-            .map_err(|_| PlatformError::Io(std::io::Error::other("the audio subscribers' lock is poisoned")))?
+            .map_err(|_| {
+                PlatformError::Io(std::io::Error::other(
+                    "the audio subscribers' lock is poisoned",
+                ))
+            })?
             .push(sender);
         Ok(receiver)
     }
