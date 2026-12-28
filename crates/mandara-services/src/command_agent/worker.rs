@@ -4,8 +4,9 @@
 use super::{Event, IDLE_TIMEOUT, Request};
 use mandara_version::companions::AGENT;
 use anyhow::{Result, ensure};
+#[cfg(windows)]
+use std::io::{Read as _, Write as _};
 use std::{
-    io::{BufRead, Write},
     path::{Path, PathBuf},
     process::{ChildStdin, ChildStdout, Command, ExitStatus, Stdio},
     sync::{
@@ -121,6 +122,7 @@ fn non_blocking(pipe: impl std::os::fd::AsFd) -> Result<()> {
 /// cancelled, or nobody listens any more.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn pump(output: ChildStdout, mut input: Option<(ChildStdin, Vec<u8>)>, cancel: &AtomicBool, events: &async_channel::Sender<Event>, start: Instant, deadline: Duration, mut line: impl FnMut(&[u8]) -> Result<()>) -> Result<bool> {
+    use std::io::{BufRead as _, Write as _};
     non_blocking(&output)?;
     if let Some((stdin, _)) = &input {
         non_blocking(stdin)?;
@@ -182,7 +184,6 @@ fn pump(output: ChildStdout, mut input: Option<(ChildStdin, Vec<u8>)>, cancel: &
 /// threads end with the child, which every exit path kills and reaps.
 #[cfg(windows)]
 fn pump(output: ChildStdout, input: Option<(ChildStdin, Vec<u8>)>, cancel: &AtomicBool, events: &async_channel::Sender<Event>, start: Instant, deadline: Duration, mut line: impl FnMut(&[u8]) -> Result<()>) -> Result<bool> {
-    use std::io::{Read as _, Write as _};
     let (sent, received) = std::sync::mpsc::channel::<std::io::Result<Vec<u8>>>();
     let reader = std::thread::spawn(move || {
         let mut output = output;

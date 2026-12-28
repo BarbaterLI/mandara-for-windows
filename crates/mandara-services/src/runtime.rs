@@ -25,6 +25,7 @@ use std::sync::Once;
 use std::time::Duration;
 
 use async_executor::Executor;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use async_lock::Mutex;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use zbus::Connection;

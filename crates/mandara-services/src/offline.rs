@@ -138,16 +138,19 @@ mod tests {
     use super::*;
 
     #[test]
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn switch_blocks_requests() {
         let _switch = switching();
         set(true);
         assert!(is_offline());
         assert!(check().is_err());
-        // Every lookup Studio and the shell offer stays off the network.
-        assert_eq!(crate::location::search("Alexandria", "en").unwrap_err(), blocked());
-        assert_eq!(crate::location::locate_by_ip().unwrap_err(), blocked());
-        assert_eq!(crate::marketplace::search("mandara").map(|_| ()).unwrap_err(), blocked());
+        // Every lookup Studio and the shell offer stays off the network
+        // (the ones of the Linux and FreeBSD desktops included).
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            assert_eq!(crate::location::search("Alexandria", "en").unwrap_err(), blocked());
+            assert_eq!(crate::location::locate_by_ip().unwrap_err(), blocked());
+            assert_eq!(crate::marketplace::search("mandara").map(|_| ()).unwrap_err(), blocked());
+        }
         set(false);
         assert!(check().is_ok());
     }

@@ -270,19 +270,28 @@ pub mod window_capture;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod world_clock;
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use actor::ServiceHandle;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use audio::{AudioCommand, AudioService, AudioState, spawn_audio_service};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use bluetooth::{BluetoothCommand, BluetoothService, BluetoothState, spawn_bluetooth_service};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use clipboard::{
     ClipEntry, ClipboardCommand, ClipboardService, ClipboardState, spawn_clipboard_service,
 };
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use mpris::{MediaCommand, MediaService, MediaState, PlaybackStatus, spawn_media_service};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use network::{NetworkCommand, NetworkService, NetworkState, spawn_network_service};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use notifications::{
     Notification, NotificationCommand, NotificationService, NotificationsState, Urgency,
     spawn_notification_service,
 };
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use session::SessionAction;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use weather::{
     Condition, WeatherCommand, WeatherQuery, WeatherService, WeatherState, spawn_weather_service,
 };
