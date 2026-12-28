@@ -3282,7 +3282,6 @@ dependencies = [
 [[package]]
 name = "gpui_windows"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed?rev=ec86047d67acd6fddd81392f44ed6ebcc6e7f531#ec86047d67acd6fddd81392f44ed6ebcc6e7f531"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -4350,6 +4349,8 @@ dependencies = [
  "mandara-greeter",
  "mandara-i18n",
  "mandara-install",
+ "mandara-platform",
+ "mandara-platform-windows",
  "mandara-plugins",
  "mandara-services",
  "mandara-studio",
@@ -4459,6 +4460,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "mandara-platform",
  "mandara-theme",
  "memmap2",
  "palette",
@@ -4558,6 +4560,18 @@ dependencies = [
  "rav1e",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "mandara-platform"
+version = "0.1.0"
+
+[[package]]
+name = "mandara-platform-windows"
+version = "0.1.0"
+dependencies = [
+ "mandara-platform",
+ "windows",
 ]
 
 [[package]]
