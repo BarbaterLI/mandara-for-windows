@@ -161,13 +161,17 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join(format!(".{}.{}.tmp", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), std::process::id()));
-    let result = (|| {
+    let result: std::io::Result<()> = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         std::fs::rename(&tmp, path)?;
-        // The rename itself is durable once the folder is synced.
-        std::fs::File::open(dir).and_then(|d| d.sync_all())
+        // The rename itself is durable once the folder is synced, where a
+        // folder can be opened and synced at all (Windows opens neither:
+        // its rename is durable as it is).
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        std::fs::File::open(dir)?.sync_all()?;
+        Ok(())
     })();
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);

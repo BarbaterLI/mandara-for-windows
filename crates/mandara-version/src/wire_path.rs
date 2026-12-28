@@ -182,8 +182,13 @@ mod tests {
         let json = serde_json::to_string(&none).unwrap();
         assert_eq!(serde_json::from_str::<Paths>(&json).unwrap(), none);
         assert_eq!(serde_json::from_str::<Paths>(r#"{"one":"/x"}"#).unwrap(), Paths { one: "/x".into(), maybe: None });
-        // A byte out of range is refused, not wrapped.
-        assert!(serde_json::from_str::<Paths>(r#"{"one":[47,300]}"#).is_err());
+        // A unit out of range is refused, not wrapped (a byte here, a
+        // UTF-16 unit on Windows).
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let out_of_range = r#"{"one":[47,300]}"#;
+        #[cfg(windows)]
+        let out_of_range = r#"{"one":[47,70000]}"#;
+        assert!(serde_json::from_str::<Paths>(out_of_range).is_err());
         // The text side (recipes, configuration) keeps working too.
         let toml = toml::to_string(&plain).unwrap();
         assert_eq!(toml::from_str::<Paths>(&toml).unwrap(), plain);

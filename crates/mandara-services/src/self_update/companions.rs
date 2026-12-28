@@ -1189,7 +1189,12 @@ fn slot(path: &Path) -> Result<Option<String>, String> {
         },
         Err(e) => Err(format!("{}: {e}", path.display())),
         Ok(m) if !m.is_file() => Err(tf("another install changed {path} meanwhile", &[("path", &path.display())])),
-        Ok(m) => Ok(mandara_version::companions::identity_of(&m)),
+        // The identity of what is there, read from the file itself (on
+        // Windows it is made of what the file holds, too).
+        Ok(_) => match std::fs::File::open(path) {
+            Ok(open) => Ok(mandara_version::companions::identity_of(&open)),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        },
     }
 }
 

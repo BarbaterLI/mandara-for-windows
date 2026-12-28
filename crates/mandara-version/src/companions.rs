@@ -294,33 +294,70 @@ pub fn backup_path(file: &Path) -> PathBuf {
 
 /// A file's identity: on Linux and FreeBSD its device, inode, size and
 /// modification time (all change when the file is replaced); on Windows,
-/// where a file has no inode to read from its metadata, its volume, size
-/// and times. `None` when it isn't a file.
+/// where a file has no inode to read from its metadata, its size, times
+/// and attributes together with what it holds (its first and last bytes).
+/// `None` when it isn't a file.
 pub fn identity(path: &Path) -> Option<String> {
-    std::fs::metadata(path).ok().as_ref().and_then(identity_of)
+    std::fs::File::open(path).ok().as_ref().and_then(identity_of)
 }
 
-/// [`identity`] of a file already open (its `metadata`): what is read
-/// from that file is the file with this identity, whatever its path holds
-/// by then.
-pub fn identity_of(m: &std::fs::Metadata) -> Option<String> {
-    m.is_file().then(|| identity_string(m))
+/// [`identity`] of a file already open: what is read from that file is
+/// the file with this identity, whatever its path holds by then. Reading
+/// it moves no file position (Linux and FreeBSD read the metadata alone).
+pub fn identity_of(file: &std::fs::File) -> Option<String> {
+    let metadata = file.metadata().ok()?;
+    metadata.is_file().then(|| identity_string(&metadata, file))
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn identity_string(m: &std::fs::Metadata) -> String {
+fn identity_string(m: &std::fs::Metadata, _file: &std::fs::File) -> String {
     use std::os::unix::fs::MetadataExt as _;
     format!("{} {} {} {} {}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())
 }
 
 /// What a file's metadata reads on Windows, where the file index (the
-/// inode's equal) needs an open handle and the volume is not stable to
-/// ask for: size, times and attributes (a replaced file changes at least
-/// one).
+/// inode's equal) is not stable to ask for: size, times and attributes,
+/// and a hash of what the open file holds (two same-sized files written
+/// in one clock tick differ in nothing else).
 #[cfg(windows)]
-fn identity_string(m: &std::fs::Metadata) -> String {
+fn identity_string(m: &std::fs::Metadata, file: &std::fs::File) -> String {
     use std::os::windows::fs::MetadataExt as _;
-    format!("{} {} {} {}", m.file_size(), m.last_write_time(), m.creation_time(), m.file_attributes())
+    format!("{} {} {} {} {:x}", m.file_size(), m.last_write_time(), m.creation_time(), m.file_attributes(), content_sample(file, m.file_size()))
+}
+
+/// How much of a file's first and last part its identity hashes: a
+/// rebuilt binary differs in both, and reading them costs nothing next
+/// to opening the file.
+#[cfg(windows)]
+const SAMPLE_BYTES: u64 = 4096;
+/// FNV-1a's offset basis and prime.
+#[cfg(windows)]
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+#[cfg(windows)]
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// The hash of the open file's first and last [`SAMPLE_BYTES`] (all of
+/// it when it is shorter), read at their positions so the file's own
+/// position stays where it was.
+#[cfg(windows)]
+fn content_sample(file: &std::fs::File, size: u64) -> u64 {
+    use std::os::windows::fs::FileExt as _;
+    let mut hash = FNV_OFFSET;
+    let head = size.min(SAMPLE_BYTES);
+    let tail_at = size.saturating_sub(SAMPLE_BYTES).max(head);
+    let mut fold = |offset: u64, count: u64| {
+        let mut buffer = [0u8; SAMPLE_BYTES as usize];
+        let read = file.seek_read(&mut buffer[..count as usize], offset).unwrap_or(0);
+        for &byte in &buffer[..read] {
+            hash ^= u64::from(byte);
+            hash *= FNV_PRIME;
+        }
+    };
+    fold(0, head);
+    if tail_at < size {
+        fold(tail_at, size - tail_at);
+    }
+    hash
 }
 
 /// `.<binary>.old.pair`: which shell rollback copy a companion's
@@ -572,12 +609,26 @@ mod tests {
         assert_eq!(find("nope"), None);
     }
 
+    /// A rooted path as this platform sees it: as written on Linux and
+    /// FreeBSD, behind a drive on Windows, where a rooted path without one
+    /// is not absolute.
+    fn rooted(unix: &str) -> PathBuf {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        {
+            PathBuf::from(unix)
+        }
+        #[cfg(windows)]
+        {
+            PathBuf::from(format!("C:{}", unix.replace('/', "\\")))
+        }
+    }
+
     #[test]
     fn companions_live_next_to_the_shell() {
         for exe in ["/home/u/.local/bin/mandara", "/usr/bin/mandara", "/nix/store/abc-mandara-0.54.0/bin/mandara", "/src/m/target/release/mandara"] {
-            let exe = Path::new(exe);
-            assert_eq!(dir_for(exe).as_deref(), exe.parent());
-            assert_eq!(path_for(&AGENT, exe), exe.parent().map(|d| d.join(AGENT.binary)));
+            let exe = rooted(exe);
+            assert_eq!(dir_for(&exe).as_deref(), exe.parent());
+            assert_eq!(path_for(&AGENT, &exe), exe.parent().map(|d| d.join(AGENT.binary)));
         }
         // A shell whose path is unknown (`self_exe`'s bare `mandara`) or
         // relative has no companions, rather than ones resolved against the
@@ -596,7 +647,7 @@ mod tests {
     #[ignore = "subprocess fixture for the_companion_folder_never_comes_from_the_environment"]
     fn companion_folder_child() {
         assert!(std::env::var_os(RETIRED_DIR_ENV).is_some(), "started by the parent test");
-        assert_eq!(dir_for(Path::new("/usr/bin/mandara")), Some(PathBuf::from("/usr/bin")));
+        assert_eq!(dir_for(&rooted("/usr/bin/mandara")), Some(rooted("/usr/bin")));
         assert_eq!(dir_for(Path::new("mandara")), None);
     }
 
@@ -760,14 +811,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let (file, other) = (dir.join("mandara"), dir.join("other"));
         std::fs::write(&file, b"one").unwrap();
-        let open = std::fs::File::open(&file).unwrap();
-        let before = identity_of(&open.metadata().unwrap());
+        let mut open = std::fs::File::open(&file).unwrap();
+        let before = identity_of(&open);
         assert_eq!(before, identity(&file));
         std::fs::write(&other, b"two").unwrap();
         std::fs::rename(&other, &file).unwrap();
-        assert_eq!(identity_of(&open.metadata().unwrap()), before);
-        assert_ne!(identity(&file), before);
-        assert_eq!(identity_of(&std::fs::metadata(&dir).unwrap()), None, "folders have none");
+        assert_eq!(identity_of(&open), before);
+        assert_ne!(identity(&file), before, "the path now names another file");
+        assert_eq!(identity(&dir), None, "folders have none");
+        let mut first = [0u8; 1];
+        std::io::Read::read_exact(&mut open, &mut first).unwrap();
+        assert_eq!(&first, b"o", "the identity read moved no position");
+        assert_eq!(identity_of(&open), before, "and asked twice, the same file keeps it");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

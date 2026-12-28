@@ -443,7 +443,18 @@ fn sweep_kept(dst: &Path) -> std::io::Result<()> {
 fn entry_identity(path: &Path) -> std::io::Result<Option<String>> {
     use std::os::unix::fs::MetadataExt as _;
     match path.symlink_metadata() {
-        Ok(m) if m.is_file() => Ok(mandara_version::companions::identity_of(&m)),
+        // Read from the file itself (on Windows its identity is made of
+        // what it holds, too); the entry is no link, so opening it opens
+        // the entry.
+        Ok(m) if m.is_file() => {
+            let open = std::fs::File::open(path)?;
+            match mandara_version::companions::identity_of(&open) {
+                Some(id) => Ok(Some(id)),
+                // Something else took the entry's place meanwhile: an
+                // error, never taken for "nothing there".
+                None => Err(std::io::Error::other(format!("{}: replaced while it was read", path.display()))),
+            }
+        }
         Ok(m) => {
             let kind = if m.file_type().is_symlink() { "link" } else { "other" };
             Ok(Some(format!("{kind} {} {} {} {} {}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())))
@@ -1181,13 +1192,13 @@ mod tests {
         let (_dir, bin, src) = pair_fixture();
         let (shell, agent) = (bin.join("mandara"), bin.join("mandara-agent"));
         let (new_shell, new_agent) = (src.join("mandara"), src.join("mandara-agent"));
-        let checked = identity_of(&std::fs::metadata(&new_shell).unwrap());
+        let checked = identity_of(&std::fs::File::open(&new_shell).unwrap());
         let replace = |path: &Path, bytes: &[u8]| {
             std::fs::write(src.join("swap"), bytes).unwrap();
             std::fs::rename(src.join("swap"), path).unwrap();
         };
         let only = |path: &Path, file: &std::fs::File| {
-            if path == new_shell && identity_of(&file.metadata()?) != checked {
+            if path == new_shell && identity_of(file) != checked {
                 return Err(std::io::Error::other("changed after it was checked"));
             }
             // Replaced right after the check: the open file is copied.

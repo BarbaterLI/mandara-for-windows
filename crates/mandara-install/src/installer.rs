@@ -1395,7 +1395,7 @@ impl<'a> Installer<'a> {
         // The shell copied is the very file staged and checked: one its
         // path names by now (an update where it came from) isn't.
         let checked = |src: &Path, file: &std::fs::File| match &stage.shell_id {
-            Some(id) if src == stage.exe && registry::identity_of(&file.metadata()?).as_ref() != Some(id) => {
+            Some(id) if src == stage.exe && registry::identity_of(file).as_ref() != Some(id) => {
                 Err(std::io::Error::other(tf("{path} changed after it was checked (an update finished there), so it wasn't installed; run the install again", &[("path", &src.display())])))
             }
             _ => Ok(()),
@@ -1530,7 +1530,7 @@ impl<'a> Installer<'a> {
             images.push(PathBuf::from("/proc/self/exe"));
         }
         images.extend(files::kept_copies(&self.paths.binary()));
-        let mut source = images.iter().filter_map(|p| files::open_regular(p).ok()).find(|f| f.metadata().ok().as_ref().and_then(registry::identity_of).as_ref() == Some(&running)).ok_or_else(refused)?;
+        let mut source = images.iter().filter_map(|p| files::open_regular(p).ok()).find(|f| registry::identity_of(f).as_ref() == Some(&running)).ok_or_else(refused)?;
         let tmp = self.tmp()?;
         let copy = |source: &mut std::fs::File, path: &Path| {
             (|| {

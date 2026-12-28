@@ -669,15 +669,20 @@ mod tests {
 
     #[test]
     fn a_hung_command_stops_at_the_timeout() {
-        let mut cmd = Command::new("sleep");
-        cmd.arg("30");
+        // A child of this test binary stands in for the hung command
+        // (`sleep` is not on every platform): it says which process it is,
+        // then waits.
+        let note = std::env::temp_dir().join(format!("mandara-timeout-{}", std::process::id()));
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "ffmpeg::tests::probed_entry"]).env("MANDARA_TEST_PROBED", &note);
         let started = Instant::now();
         let err = command_output(&mut cmd, Duration::from_millis(200)).unwrap_err();
         assert!(err.contains("timed out"), "{err}");
         assert!(started.elapsed() < Duration::from_secs(2));
+        let _ = std::fs::remove_file(&note);
     }
 
-    /// Runs only as the process of its own of the next test.
+    /// Runs only as the child of the test above it.
     #[test]
     fn probing_entry() {
         let Some(note) = std::env::var_os("MANDARA_TEST_PROBING") else { return };
@@ -687,7 +692,8 @@ mod tests {
     }
 
     /// Stands in for an ffprobe that takes its time: says which process it
-    /// is, then waits. Runs only as [`probing_entry`]'s child.
+    /// is, then waits. Runs only as the child of `probing_entry` or of the
+    /// timeout test.
     #[test]
     fn probed_entry() {
         let Some(note) = std::env::var_os("MANDARA_TEST_PROBED") else { return };
@@ -695,7 +701,10 @@ mod tests {
         std::thread::sleep(Duration::from_secs(600));
     }
 
-    /// The process that asks ffprobe may be killed at any moment.
+    /// The process that asks ffprobe may be killed at any moment: a
+    /// process-tree behaviour read through `/proc` or `ps`, so the test
+    /// runs where those answer.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn a_probe_ends_with_the_process_that_asked() {
         let note = std::env::temp_dir().join(format!("mandara-probing-{}", std::process::id()));
