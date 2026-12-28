@@ -11,13 +11,27 @@
 //! `MANDARA_LAYOUT=WxH` sets the layout size (default 2560x1440);
 //! `VPOINTER_HOLD_MS` / `VPOINTER_DRAG_HOLD_MS` hold the device / the drag.
 //! For the headless sandbox use `cargo xtask sandbox pointer …` instead.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod example {
 
-use mandara_services::vpointer::{self, Gesture, Options};
-use wayland_client::Connection;
+    use mandara_services::vpointer::{self, Gesture, Options};
+    use wayland_client::Connection;
 
+    pub fn main() -> anyhow::Result<()> {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let gesture = Gesture::parse(&args)?;
+        let conn = Connection::connect_to_env()?;
+        vpointer::perform(&conn, &gesture, &Options::from_env())
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let gesture = Gesture::parse(&args)?;
-    let conn = Connection::connect_to_env()?;
-    vpointer::perform(&conn, &gesture, &Options::from_env())
+    example::main()
+}
+
+#[cfg(windows)]
+fn main() {
+    eprintln!("a dev tool of the Linux and FreeBSD service stack: it has nothing to show here");
+    std::process::exit(2);
 }

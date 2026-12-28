@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Network check of the curated radio stations: each one must connect,
 //! send audio with an audio content type and decode. Ignored by default
 //! (it needs the internet); run it before changing the list or its

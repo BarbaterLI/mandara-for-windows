@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! End to end, against a local mock of GitHub (pointed at with
 //! `MANDARA_UPDATE_API` / `MANDARA_MARKETPLACE_API`): Mandara's self-update
 //! and marketplace plugin updates — check, delta install, fallback to the

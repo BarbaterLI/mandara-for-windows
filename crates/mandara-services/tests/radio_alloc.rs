@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! The radio's per-block audio path must not allocate: rendering a block
 //! into the session's byte buffer, resampling into its frame buffer, and
 //! moving bytes through the jitter buffer and the ICY demuxer all reuse

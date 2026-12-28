@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! The font library's list must not allocate: reading rows, searching,
 //! filtering and sorting borrow from the catalogue and reuse the caller's
 //! buffer, whatever the number of families.

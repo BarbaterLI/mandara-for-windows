@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! skwir, Mandara's Files app, end to end against a local mock of GitHub
 //! (`MANDARA_UPDATE_API`): the newest final release is found, downloaded,
 //! checked against its signed `SHA256SUMS`, installed into the data folder

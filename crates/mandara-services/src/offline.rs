@@ -160,6 +160,7 @@ mod tests {
     #[test]
     fn fixtures_do_not_wait_for_each_other() {
         let _one = online_fixture();
+        assert_eq!(fixtures(), 1);
         let (done, waited) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             drop(online_fixture());
@@ -167,5 +168,7 @@ mod tests {
         });
         assert!(waited.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "waited for the other one");
         assert!(!is_offline());
+        drop(_one);
+        assert_eq!(fixtures(), 0);
     }
 }

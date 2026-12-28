@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! The KeePassXC client against a mock KeePassXC on a private bus.
 //!
 //! A throwaway `dbus-daemon` (no service dirs, nothing activatable) hosts a

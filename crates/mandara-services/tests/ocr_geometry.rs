@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Pixel and region contracts for the geometry used by screenshot OCR.
 
 use image::{Rgb, RgbImage};

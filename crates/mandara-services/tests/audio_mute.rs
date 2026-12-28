@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Global mute through its public API against a mock sound server (never
 //! the live one: `GlobalMute::set` doesn't start the guard thread).
 

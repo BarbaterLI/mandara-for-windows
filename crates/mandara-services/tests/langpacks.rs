@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Language packs on demand, end to end against a local mock of GitHub
 //! (`MANDARA_UPDATE_API`): a language used without its pack is downloaded
 //! from the running version's own signed release, verified, installed and

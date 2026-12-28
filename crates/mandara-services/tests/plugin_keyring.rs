@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Run explicitly: starts its own bus, home and Secret Service, then checks
 //! the same keyring path used by Studio. It never opens the desktop bus.
 

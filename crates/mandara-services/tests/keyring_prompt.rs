@@ -1,3 +1,4 @@
+#![cfg(any(target_os = "linux", target_os = "freebsd"))]
 //! Interop with the real gnome-keyring-daemon: Mandara's prompter creates,
 //! unlocks (after a wrong password) and refuses to unlock a keyring, with
 //! the password crossing gcr's `[sx-aes-1]` secret exchange.
