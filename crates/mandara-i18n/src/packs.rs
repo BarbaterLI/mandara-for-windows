@@ -76,10 +76,11 @@ pub fn user_dir(version: &str) -> PathBuf {
     user_data_dir().join(DIR).join(version)
 }
 
-/// The system data dirs: `$XDG_DATA_DIRS`, then `/usr/local/share` and
+/// The system data dirs: `$XDG_DATA_DIRS` (absolute entries only, split
+/// the way this platform splits a path list), then `/usr/local/share` and
 /// `/usr/share` when it doesn't list them.
 fn system_data_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::var("XDG_DATA_DIRS").unwrap_or_default().split(':').filter(|d| d.starts_with('/')).map(PathBuf::from).collect();
+    let mut dirs: Vec<PathBuf> = std::env::var_os("XDG_DATA_DIRS").map(|listed| std::env::split_paths(&listed).filter(|d| d.is_absolute()).collect()).unwrap_or_default();
     for d in ["/usr/local/share", "/usr/share"] {
         if !dirs.iter().any(|x| x == Path::new(d)) {
             dirs.push(PathBuf::from(d));

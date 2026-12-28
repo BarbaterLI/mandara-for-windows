@@ -350,7 +350,8 @@ fn content_sample(file: &std::fs::File, size: u64) -> u64 {
         let read = file.seek_read(&mut buffer[..count as usize], offset).unwrap_or(0);
         for &byte in &buffer[..read] {
             hash ^= u64::from(byte);
-            hash *= FNV_PRIME;
+            // FNV-1a multiplies modulo 2^64: a wrapping multiply.
+            hash = hash.wrapping_mul(FNV_PRIME);
         }
     };
     fold(0, head);
