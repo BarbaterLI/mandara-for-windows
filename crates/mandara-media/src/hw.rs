@@ -5,10 +5,18 @@
 //! DRM render node, then `vainfo` if libva is missing. A compiled ffmpeg
 //! backend is not treated as a usable GPU: without a profile list, Auto
 //! keeps the clip's own codec.
+//!
+//! Windows answers the same question with nothing until the port wires
+//! D3D11VA in: [`vaapi`] is the one probe every caller goes through.
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::ffi::{c_int, c_void};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::os::unix::io::AsRawFd;
-use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+use std::path::Path;
+use std::path::PathBuf;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -85,11 +93,22 @@ impl Vaapi {
 }
 
 /// Cached probe (libva, then vainfo / ffmpeg, once per process).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn vaapi() -> &'static Vaapi {
     static CACHE: OnceLock<Vaapi> = OnceLock::new();
     CACHE.get_or_init(probe_vaapi)
 }
 
+/// No hardware decode on Windows yet: every clip decodes in software, and
+/// a compiled ffmpeg backend is not taken for a GPU (the same rule as on
+/// Linux). D3D11VA profiles are a later stage of the port.
+#[cfg(windows)]
+pub fn vaapi() -> &'static Vaapi {
+    static NONE: OnceLock<Vaapi> = OnceLock::new();
+    NONE.get_or_init(Vaapi::default)
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn probe_vaapi() -> Vaapi {
     let mut best = Vaapi::default();
     for node in render_nodes() {
@@ -119,6 +138,7 @@ fn probe_vaapi() -> Vaapi {
     parse_listing(&text, Some(device))
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn score(hw: &Vaapi) -> u8 {
     u8::from(hw.h264) + u8::from(hw.vp9) * 2 + u8::from(hw.av1) * 4
 }
@@ -143,6 +163,7 @@ fn listing_decodes(text: &str, codec: Codec) -> bool {
     })
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn render_nodes() -> Vec<PathBuf> {
     let dri = Path::new("/dev/dri");
     let mut nodes: Vec<PathBuf> = std::fs::read_dir(dri)
@@ -161,22 +182,35 @@ fn render_nodes() -> Vec<PathBuf> {
 }
 
 /// VAProfile values from `va/va.h` that mean this GPU can decode the codec.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const H264_PROFILES: &[c_int] = &[5, 6, 7, 13];
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const VP9_PROFILES: &[c_int] = &[19, 20, 21, 22];
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const AV1_PROFILES: &[c_int] = &[32, 33];
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type VaDisplay = *mut c_void;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type GetDisplayDrm = unsafe extern "C" fn(c_int) -> VaDisplay;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type Initialize = unsafe extern "C" fn(VaDisplay, *mut c_int, *mut c_int) -> c_int;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type Terminate = unsafe extern "C" fn(VaDisplay) -> c_int;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type MaxProfiles = unsafe extern "C" fn(VaDisplay) -> c_int;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type QueryProfiles = unsafe extern "C" fn(VaDisplay, *mut c_int, *mut c_int) -> c_int;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type MaxEntrypoints = unsafe extern "C" fn(VaDisplay) -> c_int;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type QueryEntrypoints = unsafe extern "C" fn(VaDisplay, c_int, *mut c_int, *mut c_int) -> c_int;
 
 /// `VAEntrypointVLD` from `va/va.h`: the decode entrypoint.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const VA_ENTRYPOINT_VLD: c_int = 1;
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 struct LibVa {
     get_display: GetDisplayDrm,
     initialize: Initialize,
@@ -187,6 +221,7 @@ struct LibVa {
     query_entrypoints: QueryEntrypoints,
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn libva() -> Option<&'static LibVa> {
     static LIB: OnceLock<Option<LibVa>> = OnceLock::new();
     LIB.get_or_init(|| {
@@ -234,6 +269,7 @@ fn libva() -> Option<&'static LibVa> {
     .as_ref()
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn libva_profiles(device: &Path) -> Option<Vaapi> {
     let lib = libva()?;
     let file = std::fs::OpenOptions::new()
@@ -278,6 +314,7 @@ fn libva_profiles(device: &Path) -> Option<Vaapi> {
 }
 
 /// Whether `profile` on this display can decode, not only encode.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn profile_decodes(lib: &LibVa, display: VaDisplay, profile: c_int) -> bool {
     // SAFETY: `display` is initialized by the caller and stays live until
     // `vaTerminate`.
@@ -293,6 +330,7 @@ fn profile_decodes(lib: &LibVa, display: VaDisplay, profile: c_int) -> bool {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn vainfo_listing(device: Option<&Path>) -> Option<String> {
     let vainfo = which("vainfo")?;
     let mut cmd = Command::new(vainfo);

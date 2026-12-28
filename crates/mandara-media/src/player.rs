@@ -690,9 +690,15 @@ impl Drop for FrameStream {
         {
             // The lock stays held so the decode thread cannot reap this
             // child, and free the PID, before the kill.
+            // SAFETY: killing a process id only signals that process.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
             unsafe {
                 libc::kill(pid as i32, libc::SIGKILL);
             }
+            // Windows has no kill: the child ends on its own when the pipe
+            // it reads from closes with the stream.
+            #[cfg(windows)]
+            let _ = pid;
         }
     }
 }

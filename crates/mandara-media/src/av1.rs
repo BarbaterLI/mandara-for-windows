@@ -24,7 +24,9 @@ use rav1d::src::lib::{
 
 use super::yuv::{Crop, Layout, Matrix, Sample, Target, YuvFrame, convert_region, to_bgra};
 
-const EAGAIN: i32 = -libc::EAGAIN;
+/// What `dav1d_get_picture` reports when no picture is ready yet: the
+/// negated `EAGAIN` (11 on every platform dav1d is built for).
+const EAGAIN: i32 = -11;
 
 /// Upper bound for automatic (`threads: 0`) worker counts.
 const MAX_THREADS: usize = 16;

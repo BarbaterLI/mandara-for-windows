@@ -80,9 +80,24 @@ fn opens_native(path: &Path) -> bool {
     crate::Demuxer::open_native(path).is_ok()
 }
 
+/// A path into the hash: its bytes on Linux, its UTF-16 units on
+/// Windows (each cache names files on its own platform).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn hash_path(h: u64, path: &Path) -> u64 {
+    use std::os::unix::ffi::OsStrExt as _;
+    fnv(h, path.as_os_str().as_bytes())
+}
+
+/// As above, for a path's UTF-16 units, little-endian.
+#[cfg(windows)]
+fn hash_path(h: u64, path: &Path) -> u64 {
+    use std::os::windows::ffi::OsStrExt as _;
+    let units: Vec<u8> = path.as_os_str().encode_wide().flat_map(u16::to_le_bytes).collect();
+    fnv(h, &units)
+}
+
 /// Converted copy of `source` in `codec` under `root`.
 pub fn converted_as(source: &Path, root: &Path, codec: crate::hw::Codec) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt as _;
     let meta = std::fs::metadata(source).ok()?;
     let modified = meta
         .modified()
@@ -90,7 +105,7 @@ pub fn converted_as(source: &Path, root: &Path, codec: crate::hw::Codec) -> Opti
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .unwrap_or_default();
     let mut h = fnv(FNV_OFFSET, &RECIPE.to_le_bytes());
-    h = fnv(h, source.as_os_str().as_bytes());
+    h = hash_path(h, source);
     h = fnv(h, &meta.len().to_le_bytes());
     h = fnv(h, &modified.as_secs().to_le_bytes());
     h = fnv(h, &modified.subsec_nanos().to_le_bytes());
@@ -112,7 +127,6 @@ pub fn converted_legacy_file(source: &Path) -> Option<PathBuf> {
 }
 
 fn converted_in_legacy(source: &Path, root: &Path) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt as _;
     let meta = std::fs::metadata(source).ok()?;
     let modified = meta
         .modified()
@@ -120,7 +134,7 @@ fn converted_in_legacy(source: &Path, root: &Path) -> Option<PathBuf> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .unwrap_or_default();
     let mut h = fnv(FNV_OFFSET, &1u32.to_le_bytes());
-    h = fnv(h, source.as_os_str().as_bytes());
+    h = hash_path(h, source);
     h = fnv(h, &meta.len().to_le_bytes());
     h = fnv(h, &modified.as_secs().to_le_bytes());
     h = fnv(h, &modified.subsec_nanos().to_le_bytes());
