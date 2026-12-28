@@ -1103,12 +1103,16 @@ fn write_atomic_checked_using(
         let mut file =
             private_temporary(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
         temporary_created = true;
-        file.write_all(contents)?;
+        file.write_all(contents)
+            .with_context(|| format!("writing the temporary {}", tmp.display()))?;
         if let Some(permissions) = permissions {
-            file.set_permissions(permissions)?;
+            file.set_permissions(permissions)
+                .with_context(|| format!("restoring the permissions of {}", path.display()))?;
         }
-        file.sync_all()?;
-        let written = mandara_theme::templates::FileStamp::of(&file)?;
+        file.sync_all()
+            .with_context(|| format!("syncing the temporary {}", tmp.display()))?;
+        let written = mandara_theme::templates::FileStamp::of(&file)
+            .with_context(|| format!("stamping the temporary {}", tmp.display()))?;
         lock.check_stamp(before)?;
         fs::rename(&tmp, path).with_context(|| format!("renaming into {}", path.display()))?;
         temporary_created = false;
@@ -2137,6 +2141,21 @@ mod tests {
             "a recent one may belong to a writer in flight"
         );
         assert!(unrelated.exists(), "other files' temporaries are not ours");
+    }
+
+    /// The attributes of the file replaced are set on the temporary before
+    /// it takes the file's place.
+    #[cfg(windows)]
+    #[test]
+    fn a_flush_over_an_existing_file_keeps_its_attributes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let mut store = ConfigStore::open(&path).unwrap();
+        let before = format!("{:?}", fs::metadata(&path).unwrap().permissions());
+        store.update(|c| c.motion.mass = 2.0);
+        let flushed = store.flush().map_err(|error| format!("{error:#}"));
+        assert_eq!(flushed, Ok(()), "the file's permissions before: {before}");
+        assert_eq!(format!("{:?}", fs::metadata(&path).unwrap().permissions()), before);
     }
 
     #[test]
