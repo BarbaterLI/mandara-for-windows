@@ -220,6 +220,9 @@ jobs:
           ref: refs/heads/windows-port
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      # GPUI's Windows manifest needs the SDK's resource compiler, which the
+      # plain shell's PATH does not name.
+      - uses: ilammy/msvc-dev-cmd@v1
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -274,7 +277,7 @@ jobs:
         shell: bash
     env:
       # The crates being brought to Windows next, one per round of reports.
-      NEXT_CRATES: "-p mandara-plugins"
+      NEXT_CRATES: "mandara-plugins"
     steps:
       # Git for Windows checks text out with carriage returns unless told
       # otherwise; the fixtures and guides the tests compile in are written
@@ -285,6 +288,9 @@ jobs:
           ref: refs/heads/windows-port
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      # GPUI's Windows manifest needs the SDK's resource compiler, which the
+      # plain shell's PATH does not name.
+      - uses: ilammy/msvc-dev-cmd@v1
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -318,14 +324,15 @@ jobs:
         run: |
           # (the shell runs with `-e`: the exit code is taken by hand)
           failed=()
+          # (bare crate names, split on whitespace)
           for spec in ${NEXT_CRATES}; do
-            echo "::group::cargo clippy --locked --all-targets $spec"
-            if ! cargo clippy --locked --all-targets $spec > "chain_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+            echo "::group::cargo clippy --locked --all-targets -p $spec"
+            if ! cargo clippy --locked --all-targets -p "$spec" > "chain_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
               failed+=("clippy $spec")
             fi
             echo "::endgroup::"
-            echo "::group::cargo test --locked $spec"
-            if ! cargo test --locked $spec > "chain_test$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+            echo "::group::cargo test --locked -p $spec"
+            if ! cargo test --locked -p "$spec" > "chain_test$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
               failed+=("test $spec")
             fi
             echo "::endgroup::"
