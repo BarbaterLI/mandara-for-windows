@@ -7,9 +7,10 @@
 # mandara-app's IPC transport, and upstream's ci.yml runs only on main.
 #
 # Jobs:
-#   sync        rustfmt and the lockfile, regenerated for the new crates; a
-#               non-empty result is committed back to the branch (marked
-#               [skip ci]; the checks below run on what it pushed).
+#   sync        rustfmt (the port's own sources only) and the lockfile,
+#               regenerated for the new crates; a non-empty result is
+#               committed back to the branch (marked [skip ci]; the checks
+#               below run on what it pushed).
 #   workspace   the whole workspace on Linux under clippy (warnings are
 #               errors in this workspace) and the platform-neutral crates'
 #               tests.
@@ -54,10 +55,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - name: cargo fmt, then resolve (writes Cargo.lock)
+      # The upstream tree is not rustfmt-formatted (`cargo fmt --all` rewrote
+      # 1425 files, 334k lines, the first time this ran): only the port's own
+      # crates and new files are formatted.
+      - name: cargo fmt (the port's own sources), then resolve (writes Cargo.lock)
         run: |
           set -o pipefail
-          cargo fmt --all 2>&1 | tee fmt.log
+          {
+            cargo fmt -p mandara-platform -p mandara-platform-windows
+            rustfmt --edition 2024 \
+              crates/mandara-core/src/platform_impl.rs \
+              crates/mandara-config/src/migration.rs \
+              xtask/src/platform_audit.rs
+          } 2>&1 | tee fmt.log
           cargo metadata --format-version 1 > /dev/null 2> lock.log
           git status --short
       - name: Commit back
@@ -66,10 +76,18 @@ jobs:
             echo "nothing to sync"
             exit 0
           fi
+          # A rail against a runaway tool: the port's own sources are a few
+          # dozen files. Anything wider is not a sync.
+          changed=$(git diff --name-only | wc -l)
+          if [ "$changed" -gt 60 ]; then
+            echo "sync touched $changed files; refusing to commit a change that wide"
+            git diff --stat | tail -n 5
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -u
-          git commit -m "chore: rustfmt and lockfile sync [skip ci]"
+          git commit -m "chore: lockfile and format sync [skip ci]"
           git log --oneline -1 --stat | head -n 40
           git push origin HEAD:windows-port
       - name: Report
