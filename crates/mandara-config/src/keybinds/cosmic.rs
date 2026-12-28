@@ -7,10 +7,20 @@ use mandara_i18n::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Identity(u8, u32);
 
-/// The keysym a COSMIC key names (libxkbcommon's table: none on Windows).
+/// The keysym a COSMIC key names: libxkbcommon's table on Linux and FreeBSD;
+/// on Windows X11's `keysymdef.h` for the printable ASCII range and the
+/// editing, navigation, function and modifier keys.
 pub(crate) fn keysym(name: &str) -> u32 {
     #[cfg(windows)]
-    { let _ = name; 0 }
+    {
+        named_keysym(name).unwrap_or_else(|| {
+            name.strip_prefix('f')
+                .and_then(|digits| digits.parse::<u32>().ok())
+                .filter(|number| (1..=FUNCTION_KEYS).contains(number))
+                .map(|number| F1 + number - 1)
+                .unwrap_or(0)
+        })
+    }
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
     use xkbcommon::xkb;
@@ -22,6 +32,68 @@ pub(crate) fn keysym(name: &str) -> u32 {
     }
     }
 }
+
+/// The keysyms of X11's `keysymdef.h` Windows resolves by name: a single
+/// printable ASCII character is its code point (X11 defines Latin-1 so),
+/// then the names below as written, then without regard to case, as
+/// libxkbcommon is asked twice on the other platforms.
+#[cfg(windows)]
+fn named_keysym(name: &str) -> Option<u32> {
+    const NAMED: &[(&str, u32)] = &[
+        ("BackSpace", 0xff08),
+        ("Tab", 0xff09),
+        ("Return", 0xff0d),
+        ("Escape", 0xff1b),
+        ("space", 0x20),
+        ("Delete", 0xffff),
+        ("Insert", 0xff63),
+        ("Home", 0xff50),
+        ("End", 0xff57),
+        ("Page_Up", 0xff55),
+        ("Page_Down", 0xff56),
+        ("Left", 0xff51),
+        ("Up", 0xff52),
+        ("Right", 0xff53),
+        ("Down", 0xff54),
+        ("Print", 0xff61),
+        ("Pause", 0xff13),
+        ("Menu", 0xff67),
+        ("KP_Enter", 0xff8d),
+        ("KP_Add", 0xffab),
+        ("KP_Subtract", 0xffad),
+        ("KP_Multiply", 0xffaa),
+        ("KP_Divide", 0xffaf),
+        ("KP_Decimal", 0xffae),
+        ("Shift_L", 0xffe1),
+        ("Shift_R", 0xffe2),
+        ("Control_L", 0xffe3),
+        ("Control_R", 0xffe4),
+        ("Caps_Lock", 0xffe5),
+        ("Alt_L", 0xffe9),
+        ("Alt_R", 0xffea),
+        ("Super_L", 0xffeb),
+        ("Super_R", 0xffec),
+        ("Hyper_L", 0xffed),
+        ("Hyper_R", 0xffee),
+        ("Num_Lock", 0xff7f),
+    ];
+    let [character] = *name.as_bytes() else {
+        return NAMED
+            .iter()
+            .find(|(known, _)| *known == name)
+            .or_else(|| NAMED.iter().find(|(known, _)| known.eq_ignore_ascii_case(name)))
+            .map(|(_, keysym)| *keysym);
+    };
+    (character.is_ascii_graphic()).then_some(u32::from(character))
+}
+
+/// X11's `XK_F1`; the keysyms run on from it through `XK_F35`.
+#[cfg(windows)]
+const F1: u32 = 0xffbe;
+/// How many of the numbered function keys have a two-digit name Windows
+/// resolves (`F1` to `F12`, the keyboard's own row).
+#[cfg(windows)]
+const FUNCTION_KEYS: u32 = 12;
 
 /// COSMIC compares modifiers and keysym; descriptions and keycodes do not
 /// participate in Binding's native equality implementation.
@@ -149,6 +221,20 @@ fn map_end(source: &str) -> Result<usize> {
 mod tests {
     use super::*;
     use crate::compositor::Target;
+
+    /// Windows' own table agrees with X11's names for the keys a binding names.
+    #[cfg(windows)]
+    #[test]
+    fn windows_names_the_ascii_range_and_the_common_keys() {
+        assert_eq!(keysym("q"), 0x71);
+        assert_eq!(keysym("plus"), 0x2b);
+        assert_eq!(keysym("Return"), 0xff0d);
+        assert_eq!(keysym("RETURN"), 0xff0d);
+        assert_eq!(keysym("F5"), 0xffc2);
+        assert_eq!(keysym("Super_L"), 0xffeb);
+        assert_eq!(keysym(""), 0);
+        assert_eq!(keysym("adiaeresis"), 0, "outside the table");
+    }
 
     #[test]
     fn native_key_resolution_preserves_exact_case_and_retries_unknown_spellings() {
