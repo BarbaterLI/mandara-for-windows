@@ -53,6 +53,16 @@ pub fn slot(path: &Path) -> io::Result<PathBuf> {
 mod tests {
     use super::*;
     #[test]
+    fn missing_suffixes_resolve_without_being_created() {
+        let root = tempfile::tempdir().unwrap();
+        let inside = root.path().canonicalize().unwrap();
+        assert_eq!(identity(&root.path().join("app/../colors")).unwrap(), inside.join("colors"));
+        assert_eq!(slot(&root.path().join("app/missing/colors")).unwrap(), inside.join("app").join("missing").join("colors"));
+        assert!(!root.path().join("app").exists(), "nothing is created by looking");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    #[test]
     fn aliases_include_symlinks_and_missing_suffixes() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("app");

@@ -11,6 +11,9 @@
 //!   that draw their own controls.
 
 pub mod color;
+/// `$XDG_RUNTIME_DIR/desktop-colors.toml`, read by the Linux and FreeBSD
+/// desktops that share the draft.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod desktop_colors;
 pub mod engine;
 pub mod material;

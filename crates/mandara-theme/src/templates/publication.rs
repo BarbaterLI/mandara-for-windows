@@ -63,6 +63,7 @@ pub fn published_write<'a>(
 }
 
 #[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod tests {
     use super::*;
     #[test]

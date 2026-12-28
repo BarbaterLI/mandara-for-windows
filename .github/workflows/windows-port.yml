@@ -279,6 +279,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      # The agent's chain, brought to Windows one crate at a time: each
+      # compiles there (warnings are errors) before its tests are counted
+      # with the others' below.
+      - name: "clippy: the agent's chain on Windows"
+        run: |
+          set -o pipefail
+          failed=()
+          for spec in "-p mandara-theme"; do
+            echo "::group::cargo clippy --locked --all-targets $spec"
+            if ! cargo clippy --locked --all-targets $spec > "s1_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+              failed+=("$spec")
+            fi
+            echo "::endgroup::"
+          done
+          cat s1_clippy*.log > s1_clippy.log
+          if [ "${#failed[@]}" -ne 0 ]; then
+            { echo "CLIPPY FAILED (${#failed[@]}): ${failed[*]}"; } | tee -a s1_clippy.log
+            exit 1
+          fi
       # `mandara-agent` is S1 by the plan, but its dependency tree still pulls
       # the Linux service stack (mandara-services -> wayland-sys) until that is
       # split by platform, which is a later stage's work: it is tested and

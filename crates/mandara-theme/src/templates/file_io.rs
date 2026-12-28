@@ -45,6 +45,7 @@ pub(super) fn write_recorded(path: &Path,body: &str) -> std::io::Result<Option<s
     Ok(Some(super::PublishedWrite { target, stamp }))
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 /// Copies `source` (through a symlink: the backup holds the content the user
 /// sees) to a new file at `backup`, with the source's permissions. `backup`
 /// is created exclusively, so nothing planted there, not even a dangling
@@ -64,13 +65,23 @@ pub(super) fn copy_new(source: &Path, backup: &Path) -> std::io::Result<()> {
     result
 }
 
+/// Makes the rename into `path`'s folder durable where a folder can be
+/// opened and synced (Windows opens neither: its rename is durable as
+/// it is).
 pub(super) fn sync_parent(path: &Path) -> std::io::Result<()> {
-    let parent = path.parent().ok_or_else(|| std::io::Error::other("app theme target has no parent"))?;
-    std::fs::File::open(parent)?.sync_all()
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        let parent = path.parent().ok_or_else(|| std::io::Error::other("app theme target has no parent"))?;
+        std::fs::File::open(parent)?.sync_all()?;
+    }
+    let _ = path;
+    Ok(())
 }
 
 
-/// Persist a visible recovered file or link before finalizing its ownership.
+/// Persist a visible recovered file or link before finalizing its ownership
+/// (the ledger's recovery: Linux and FreeBSD).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub(super) fn sync_recovered(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() => std::fs::File::open(path)?.sync_all()?,
@@ -82,7 +93,8 @@ pub(super) fn sync_recovered(path: &Path) -> std::io::Result<()> {
     sync_existing_parent(path)
 }
 
-/// Recovery can finish after a created directory was already removed.
+/// Recovery can finish after a created directory was alread
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub(super) fn sync_existing_parent(path: &Path) -> std::io::Result<()> {
     let mut parent = path.parent();
     while let Some(directory) = parent {
@@ -105,6 +117,22 @@ pub(super) fn sync_existing_parent(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The same text again is no write at all: the file keeps its stamp.
+    #[test]
+    fn the_same_text_again_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("colors.conf");
+        write(&path, "first").unwrap();
+        assert_eq!(read(&path).unwrap(), "first");
+        write(&path, "second").unwrap();
+        let before = super::super::FileStamp::at(&path).unwrap();
+        write(&path, "second").unwrap();
+        assert_eq!(super::super::FileStamp::at(&path).unwrap(), before, "an unchanged file is left as it is");
+        assert_eq!(read(&path).unwrap(), "second");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "the temporary file is gone");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn atomic_updates_keep_symlinks_permissions_and_unrelated_files() {
         use std::os::unix::fs::{PermissionsExt as _,symlink};
@@ -128,6 +156,7 @@ mod tests {
         assert!(write(&broken,"new").is_err());
         assert!(std::fs::symlink_metadata(broken).unwrap().file_type().is_symlink());
     }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn recovery_sync_accepts_removed_directories_but_rejects_invalid_parents() {
         let root = tempfile::tempdir().unwrap();
@@ -141,6 +170,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(file).unwrap(), "personal");
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn recovery_sync_handles_files_missing_paths_and_unfollowed_links() {
         let root = tempfile::tempdir().unwrap();

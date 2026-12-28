@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
@@ -27,11 +26,29 @@ impl Drop for Directory {
     }
 }
 
+/// What a folder is locked through: the folder itself, where a directory
+/// takes a lock (Linux and FreeBSD), and on Windows, which locks no
+/// directory, a file kept in the folder, made the first time.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn lockable(path: &Path) -> io::Result<File> {
+    File::open(path)
+}
+
+/// As above on Windows: the file's byte range stands for the folder's
+/// writes, and the file stays (a lock needs a file to hold).
+#[cfg(windows)]
+const LOCK_FILE: &str = ".mandara-write-lock";
+
+#[cfg(windows)]
+fn lockable(path: &Path) -> io::Result<File> {
+    fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path.join(LOCK_FILE))
+}
+
 fn directory(path: &Path) -> io::Result<Rc<Directory>> {
     if let Some(existing) = HELD.with(|held| held.borrow().get(path).and_then(Weak::upgrade)) {
         return Ok(existing);
     }
-    let file = File::open(path)?;
+    let file = lockable(path)?;
     lock_before_deadline(&file, path)?;
     let directory = Rc::new(Directory {
         path: path.into(),
@@ -71,11 +88,34 @@ fn lock_before_deadline(file: &File, path: &Path) -> io::Result<()> {
 /// An identity captured from the actual file descriptor, including its contents' revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileStamp {
+    /// The file's identity: its device and inode on Linux and FreeBSD; on
+    /// Windows, which gives std no file index, its creation and last
+    /// write times, which a file put in the place of another changes.
     device: u64,
     inode: u64,
     length: u64,
     seconds: i64,
     nanos: i64,
+}
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn identity(metadata: &fs::Metadata) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt as _;
+    (metadata.dev(), metadata.ino())
+}
+#[cfg(windows)]
+fn identity(metadata: &fs::Metadata) -> (u64, u64) {
+    use std::os::windows::fs::MetadataExt as _;
+    (metadata.creation_time(), metadata.last_write_time())
+}
+/// The modification time, where the identity does not already carry it.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn modified(metadata: &fs::Metadata) -> (i64, i64) {
+    use std::os::unix::fs::MetadataExt as _;
+    (metadata.mtime(), metadata.mtime_nsec())
+}
+#[cfg(windows)]
+fn modified(_: &fs::Metadata) -> (i64, i64) {
+    (0, 0)
 }
 impl FileStamp {
     pub fn of(file: &File) -> io::Result<Self> {
@@ -83,13 +123,9 @@ impl FileStamp {
         if !metadata.is_file() {
             return Err(io::Error::other("configuration is not a regular file"));
         }
-        Ok(Self {
-            device: metadata.dev(),
-            inode: metadata.ino(),
-            length: metadata.len(),
-            seconds: metadata.mtime(),
-            nanos: metadata.mtime_nsec(),
-        })
+        let (device, inode) = identity(&metadata);
+        let (seconds, nanos) = modified(&metadata);
+        Ok(Self { device, inode, length: metadata.len(), seconds, nanos })
     }
     pub fn at(path: &Path) -> io::Result<Option<Self>> {
         match fs::metadata(path) {
@@ -270,6 +306,22 @@ fn conflict() -> io::Error {
 mod tests {
     use super::*;
 
+    /// Two edits lock both folders' locks, and refuse to name one file twice.
+    #[test]
+    fn paired_writers_share_locks_and_reject_duplicate_targets() {
+        let root = tempfile::tempdir().unwrap();
+        for directory in ["a", "b"] { fs::create_dir(root.path().join(directory)).unwrap(); }
+        let first = root.path().join("a/config");
+        let second = root.path().join("b/generated");
+        fs::write(&first, "native").unwrap();
+        fs::write(&second, "generated").unwrap();
+        let (native, generated) = WriteLock::pair(&first, Some(&second)).unwrap();
+        assert_eq!(native.target(), root.path().join("a/config").canonicalize().unwrap());
+        assert!(native.check(b"native").is_ok());
+        assert!(generated.unwrap().check(b"generated").is_ok());
+        assert!(WriteLock::pair(&first, Some(&first)).is_err());
+    }
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn paired_writers_share_locks_keep_symlinks_and_reject_duplicate_targets() {
         use std::os::unix::fs::symlink;

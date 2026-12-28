@@ -3,32 +3,53 @@
 //! files it owns (`~/.cache/mandara/themes/` plus each app's own themes
 //! folder) and, for apps that support it, adds a single import / include
 //! line to the user's config (backing the file up first).
+//!
+//! The apps themed live on the Linux and FreeBSD desktops: their sync,
+//! and the ledger that owns their files, are compiled there alone. What
+//! stays everywhere is the file machinery under it — the write lock, the
+//! atomic writes, custom templates — and the renderers, which are text.
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use std::path::{Path, PathBuf};
 
 use crate::color::Color;
 use crate::palette::MandaraPalette;
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod apps;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod gtk_integration;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use gtk_integration::{gtk_flatpak_directories, install_gtk_stylesheet};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod terminal_apps;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use terminal_apps::{cava, spicetify, spicetify_css, tmux, zellij};
 pub mod custom;
+/// Bounded reads and atomic writes for the apps' files (Linux and FreeBSD).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod file_io;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod fingerprint;
 mod publication;
 pub use publication::{PublishedWrite, PublishedWriteError, published_write};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod restore;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod kvantum_selection;
 mod write_lock;
 pub use write_lock::{FileStamp, WriteLock};
 pub mod destination;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod ledger;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod report;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use report::SyncReport;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use apps::{alacritty, firefox_userchrome, foot, helix, kde, kitty, neovim, pywal_json, vesktop, wezterm,
 };
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub use ledger::{BACKUP_SUFFIX, Ledger, MARKER, backup_path, fnv1a};
 
 /// Which apps to theme (mirrors `[integrations]` in the config).
@@ -509,10 +530,12 @@ pub fn kvantum_config(p: &MandaraPalette) -> String {
     s
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn write(path: &Path, body: &str) -> std::io::Result<()> { file_io::write(path,body) }
 
 /// Where [`ensure_line`] puts its line so it takes precedence.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub enum Placement {
     /// After the last `@import` (CSS: later imports win, rules must follow).
     AfterImports,
@@ -523,12 +546,14 @@ pub enum Placement {
 /// Ensures `line` is present in a user config file at `placement` (moving
 /// it there if it sits elsewhere, creating the file if needed), keeping a
 /// one-time backup. Returns `true` if the file changed.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn ensure_line(config: &Path, line: &str, placement: Placement) -> std::io::Result<bool> {
     ensure_block(config, &[line], placement)
 }
 
 /// Like [`ensure_line`] for a block of lines (each removed wherever it was,
 /// then the block inserted together).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn ensure_block(config: &Path, block: &[&str], placement: Placement) -> std::io::Result<bool> {
     let lock = WriteLock::new(config)?;
     let current = file_io::read(config)?;
@@ -554,6 +579,7 @@ pub fn ensure_block(config: &Path, block: &[&str], placement: Placement) -> std:
 }
 
 /// Render the shared import placement without touching the filesystem.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn block_body(current: &str, block: &[&str], placement: Placement) -> String {
     let mut lines = strip_block(current, block);
     // Drop blank lines a previous block left dangling at the end.
@@ -576,6 +602,7 @@ fn block_body(current: &str, block: &[&str], placement: Placement) -> String {
 /// The line ending `text` uses (its first line break decides), so a CRLF
 /// config is edited in CRLF instead of being rewritten with bare `\n` on
 /// every sync.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn line_ending(text: &str) -> &'static str {
     match text.find('\n') {
         Some(i) if text[..i].ends_with('\r') => "\r\n",
@@ -586,6 +613,7 @@ fn line_ending(text: &str) -> &'static str {
 /// `current`'s lines without any copy of `block`, nor stray copies of its
 /// distinctive lines (generic lines such as section headers like `[main]`
 /// belong to the user unless they sit inside the block).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn strip_block<'a>(current: &'a str, block: &[&str]) -> Vec<&'a str> {
     let mut lines: Vec<&str> = current.lines().collect();
     if !block.is_empty() {
@@ -606,6 +634,7 @@ fn strip_block<'a>(current: &'a str, block: &[&str]) -> Vec<&'a str> {
 /// off): removes `block` from `config`, leaving every other line as it is.
 /// A missing file, or one without the block, is not touched. Returns `true`
 /// if the file changed.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn remove_block(config: &Path, block: &[&str]) -> std::io::Result<bool> {
     if !config.try_exists()? { return Ok(false); }
     let lock = WriteLock::new(config)?;
@@ -633,13 +662,16 @@ pub fn remove_block(config: &Path, block: &[&str]) -> std::io::Result<bool> {
 
 /// The GTK import line for the generated stylesheet in `cache_dir`.
 #[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn gtk_import(cache_dir: &Path) -> String {
     format!("@import url(\"file://{}\");", cache_dir.join("gtk.css").display())
 }
 
 /// The GTK versions whose `gtk.css` gains the import line.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const GTK_VERSIONS: [&str; 2] = ["gtk-4.0", "gtk-3.0"];
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const FUZZEL_MARKER: &str = "# Mandara theme colors — keep this block last";
 
 /// Writes every enabled target; returns the files written or linked.
@@ -647,11 +679,13 @@ const FUZZEL_MARKER: &str = "# Mandara theme colors — keep this block last";
 /// takes back what the ledger says Mandara applied for it (see
 /// [`Ledger`]); with every target off and an empty ledger nothing is
 /// written anywhere.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn sync(p: &MandaraPalette, targets: Targets, cache_dir: &Path, config_dir: &Path, ledger: &mut Ledger) -> Vec<PathBuf> {
     sync_checked(p, targets, cache_dir, config_dir, ledger, &|| false).into_files()
 }
 
 /// Writes `body` at `path` (outside the ledger: Mandara's cache).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn put(out: &mut SyncReport, path: PathBuf, body: &str) {
     match write(&path, body) {
         Ok(()) => out.files.push(path),
@@ -661,6 +695,7 @@ fn put(out: &mut SyncReport, path: PathBuf, body: &str) {
 
 /// Writes `app`'s owned files through `ledger` while it is `on`, else
 /// takes back what it applied.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn owned(out: &mut SyncReport, ledger: &mut Ledger, on: bool, app: &str, files: &[(PathBuf, fn(&MandaraPalette) -> String)], p: &MandaraPalette) {
     if !on {
         out.errors.extend(ledger.take_back_checked(app).errors);
@@ -678,6 +713,7 @@ fn owned(out: &mut SyncReport, ledger: &mut Ledger, on: bool, app: &str, files: 
 /// retried. Each app starts only while `stopped` says no: a stop lets the
 /// app under way finish (its ownership recorded in `ledger`) and starts
 /// no other.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn sync_checked(p: &MandaraPalette, targets: Targets, cache_dir: &Path, config_dir: &Path, ledger: &mut Ledger, stopped: &dyn Fn() -> bool) -> SyncReport {
     let mut out = SyncReport::default();
     let fuzzel_ini = cache_dir.join("fuzzel.ini");
@@ -745,6 +781,7 @@ pub fn sync_checked(p: &MandaraPalette, targets: Targets, cache_dir: &Path, conf
 
 /// Where an app theme file goes: Mandara's cache (a file the app
 /// `include`s or `import`s), or a file Mandara owns through the ledger.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 enum AppFile {
     Cache(&'static str),
     Owned(PathBuf),
@@ -752,6 +789,7 @@ enum AppFile {
 
 /// One app theme file: on?, app, where it goes and its renderer. An app's
 /// files are listed together.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 type AppTheme = (bool, &'static str, AppFile, fn(&MandaraPalette) -> String);
 
 /// Writes the additional app themes. Outside `cache_dir` only files Mandara
@@ -763,6 +801,7 @@ type AppTheme = (bool, &'static str, AppFile, fn(&MandaraPalette) -> String);
 /// Alacritty, Firefox). The apps' main configs are never edited: selecting
 /// the theme stays the user's one-line choice (see the README). An app
 /// switched off takes its owned files back.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn sync_apps(p: &MandaraPalette, targets: AppTargets, cache_dir: &Path, config_dir: &Path, data_dir: &Path, ledger: &mut Ledger) -> Vec<PathBuf> {
     sync_apps_checked(p, targets, cache_dir, config_dir, data_dir, ledger, &|| false).into_files()
 }
@@ -772,6 +811,7 @@ pub fn sync_apps(p: &MandaraPalette, targets: AppTargets, cache_dir: &Path, conf
 /// says no, and then writes all its files (Kitty's cached and installed
 /// copies, Spicetify's `color.ini` and `user.css`, Firefox's two files), so
 /// a stop never leaves an app with two palettes.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn sync_apps_checked(p: &MandaraPalette, targets: AppTargets, cache_dir: &Path, config_dir: &Path, data_dir: &Path, ledger: &mut Ledger, stopped: &dyn Fn() -> bool) -> SyncReport {
     use AppFile::{Cache, Owned};
     let mut out = SyncReport::default();
@@ -817,11 +857,13 @@ pub fn sync_apps_checked(p: &MandaraPalette, targets: AppTargets, cache_dir: &Pa
 }
 
 /// Where the Kvantum theme is written (`<cache>/kvantum/Mandara`).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn kvantum_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("kvantum").join(KVANTUM_THEME)
 }
 
 /// Kvantum's own config, which `kvantummanager --set` edits.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn kvantum_config_file(config_dir: &Path) -> PathBuf {
     config_dir.join("Kvantum").join("kvantum.kvconfig")
 }
@@ -831,6 +873,7 @@ fn kvantum_config_file(config_dir: &Path) -> PathBuf {
 /// when Kvantum isn't on Mandara yet, runs `kvantummanager --set Mandara`
 /// after backing up `kvantum.kvconfig` (recorded in `ledger`). Returns
 /// whether the theme had to be selected.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub fn kvantum_apply(theme_dir: &Path, config_dir: &Path, ledger: &mut Ledger) -> std::io::Result<bool> {
     kvantum_apply_with(theme_dir, config_dir, ledger, || {
         let mut command = std::process::Command::new("kvantummanager");
@@ -842,6 +885,7 @@ pub fn kvantum_apply(theme_dir: &Path, config_dir: &Path, ledger: &mut Ledger) -
 
 /// [`kvantum_apply`] with the selection step supplied (tests stand in for
 /// `kvantummanager`).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn kvantum_apply_with(theme_dir: &Path, config_dir: &Path, ledger: &mut Ledger, select: impl FnOnce() -> std::io::Result<()>) -> std::io::Result<bool> {
     let kv = config_dir.join("Kvantum");
     let link = kv.join(KVANTUM_THEME);
@@ -884,6 +928,7 @@ fn kvantum_apply_with(theme_dir: &Path, config_dir: &Path, ledger: &mut Ledger, 
 /// Takes back [`kvantum_apply`]: Mandara's link and, while Kvantum still
 /// selects Mandara, the user's `kvantum.kvconfig`.
 #[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn kvantum_take_back(config_dir: &Path, ledger: &mut Ledger) -> Vec<PathBuf> {
     ledger.take_back_kvantum(&kvantum_config_file(config_dir), KVANTUM_THEME)
 }
@@ -897,6 +942,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn disabling_kvantum_keeps_a_preexisting_link_including_relative_links() {
         for original in ["Personal", "Mandara"] {
             let root = tempfile::tempdir().unwrap(); let cache = root.path().join("cache"); let config = root.path().join("config");
@@ -915,6 +961,7 @@ mod tests {
     /// A stop while the first of two enabled apps is written lets it finish
     /// and starts neither the second nor any later app.
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_stop_between_apps_leaves_the_next_app_alone() {
         let root = tempfile::tempdir().unwrap();
         let (cache, config, data) = (root.path().join("cache"), root.path().join("config"), root.path().join("data"));
@@ -1002,6 +1049,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn kvantum_files_are_written_without_activation_unless_opted_in() {
         let dir = std::env::temp_dir().join(format!("mandara-kv-{}", std::process::id()));
         let (cache, config) = (dir.join("cache"), dir.join("config"));
@@ -1024,6 +1072,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn app_themes_land_only_in_owned_files() {
         let dir = std::env::temp_dir().join(format!("mandara-apps-{}", std::process::id()));
         let (cache, config, data) = (dir.join("cache"), dir.join("config"), dir.join("data"));
@@ -1045,6 +1094,7 @@ mod tests {
 
     /// `text` mentions `c` as `rrggbb` (any case, with or without `#`) or
     /// as `r,g,b` (KDE).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn mentions(text: &str, c: Color) -> bool {
         let [r, g, b, _] = c.to_rgba8();
         let lower = text.to_lowercase();
@@ -1052,6 +1102,7 @@ mod tests {
     }
 
     /// Every app format, rendered for `p` (name, body).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn every_format(p: &MandaraPalette) -> Vec<(&'static str, String)> {
         vec![
             ("ghostty", ghostty(p)),
@@ -1075,6 +1126,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn every_app_theme_carries_the_palettes_own_colors() {
         for theme in crate::catalog::builtin() {
             let id = &theme.id;
@@ -1096,6 +1148,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn adjustments_reach_the_app_themes() {
         let base = palette();
         let tuned = base.adjusted(&crate::palette::PaletteAdjustments { hue_shift: 90.0, ..Default::default() });
@@ -1108,6 +1161,7 @@ mod tests {
     }
 
     /// The main config files of every themed app, as a user might have them.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     const USER_FILES: &[(&str, &str)] = &[
         ("cava/config", "[color]\ntheme = 'mandara'\n"),
         ("tmux/tmux.conf", "set -g mouse on\n"),
@@ -1127,17 +1181,22 @@ mod tests {
         ("vesktop/settings.json", "{}\n"),
     ];
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn sandbox(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("mandara-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         (dir.clone(), dir.join("cache"), dir.join("config"), dir.join("data"))
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     const ALL_TARGETS: Targets = Targets { ghostty: true, gtk: true, qt6: true, zed: true, fuzzel: true, btop: true, kvantum: true, kvantum_apply: false };
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     const NO_TARGETS: Targets = Targets { ghostty: false, gtk: false, qt6: false, zed: false, fuzzel: false, btop: false, kvantum: false, kvantum_apply: false };
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     const ALL_APPS: AppTargets = AppTargets { cava: true, tmux: true, zellij: true, spicetify: true, kitty: true, foot: true, alacritty: true, wezterm: true, helix: true, neovim: true, firefox: true, vesktop: true, kde: true };
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn user_configs_are_never_overwritten() {
         let (dir, cache, config, data) = sandbox("never-overwrite");
         for (rel, body) in USER_FILES {
@@ -1163,6 +1222,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_users_file_at_an_owned_path_is_backed_up_and_restored() {
         let (dir, cache, config, _) = sandbox("symlink");
         let own = dir.join("dotfiles/my-ghostty-theme");
@@ -1195,6 +1255,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn mandaras_file_edited_by_the_user_is_kept_on_take_back() {
         let (dir, cache, config, _) = sandbox("edited");
         let mut ledger = Ledger::default();
@@ -1208,6 +1269,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn leftovers_without_a_ledger_are_never_touched() {
         // What 0.1 wrote (no ledger back then) stays as it is while off.
         let (dir, cache, config, data) = sandbox("legacy");
@@ -1237,6 +1299,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn kvantum_activation_is_taken_back() {
         let (dir, cache, config, _) = sandbox("kv-back");
         let kvconfig = config.join("Kvantum/kvantum.kvconfig");
@@ -1266,6 +1329,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn the_ledger_persists_and_is_written_only_when_it_changes() {
         let (dir, cache, config, _) = sandbox("ledger");
         let path = config.join("mandara/generated/app-themes.toml");
@@ -1285,6 +1349,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn disabled_apps_are_not_touched() {
         let (dir, cache, config, data) = sandbox("disabled");
         let mut ledger = Ledger::default();
@@ -1303,6 +1368,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn switching_gtk_and_fuzzel_off_takes_back_only_mandaras_lines() {
         let (dir, cache, config, _) = sandbox("off");
         let user_css = "@import 'colors.css';\nbutton { color: red; }\n";
@@ -1338,6 +1404,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn ensure_line_is_idempotent_and_backs_up() {
         let dir = std::env::temp_dir().join(format!("mandara-tpl-{}", std::process::id()));
         let file = dir.join("gtk-4.0/gtk.css");
@@ -1360,8 +1427,10 @@ mod tests {
     /// Text a wallpaper file name or a user theme could carry: a line break
     /// to start a new directive, comment terminators, a Unicode line
     /// separator and a bidirectional override.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     const HOSTILE: &str = "x\nINJECTED = 1\r\n*/ @import url(evil); /*\u{2028}-->\u{202e}y";
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn assert_contained(what: &str, out: &str) {
         for line in out.lines() {
             assert!(!line.starts_with("INJECTED") && !line.contains("*/ @import"), "{what}: the name broke out of its comment: {line:?}");
@@ -1370,6 +1439,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_hostile_palette_name_cannot_break_out_of_any_template() {
         let mut p = palette();
         p.name = HOSTILE.into();
@@ -1404,6 +1474,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_wallpaper_path_with_control_characters_keeps_pywal_json_valid() {
         let json = pywal_json(&palette(), "/home/a\nb\t\"c\\d\u{1}.png");
         assert!(json.contains(r#""wallpaper": "/home/a\nb\t\"c\\d\u0001.png""#), "{json}");
@@ -1411,6 +1482,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn crlf_configs_keep_their_line_endings_and_settle() {
         let dir = tempfile::tempdir().unwrap();
         let css = dir.path().join("gtk.css");
@@ -1424,6 +1496,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn a_planted_backup_symlink_is_not_written_through() {
         let dir = tempfile::tempdir().unwrap();
         let ini = dir.path().join("app.ini");
