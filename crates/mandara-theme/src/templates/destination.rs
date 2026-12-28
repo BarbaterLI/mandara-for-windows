@@ -14,6 +14,10 @@ pub fn identity(path: &Path) -> io::Result<PathBuf> {
     let mut result = PathBuf::new();
     for component in absolute.components() {
         match component {
+            // The drive (or UNC share) alone is no file to open: Windows'
+            // verbatim spelling of one names the volume, and the query
+            // fails there. It is resolved once the root is on it.
+            Component::Prefix(_) => result.push(component.as_os_str()),
             Component::ParentDir => {
                 result.pop();
             }
@@ -57,6 +61,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let inside = root.path().canonicalize().unwrap();
         assert_eq!(identity(&root.path().join("app/../colors")).unwrap(), inside.join("colors"));
+        // A path already canonical (Windows spells it verbatim) resolves the same.
+        assert_eq!(identity(&inside.join("app/../colors")).unwrap(), inside.join("colors"));
         assert_eq!(slot(&root.path().join("app/missing/colors")).unwrap(), inside.join("app").join("missing").join("colors"));
         assert!(!root.path().join("app").exists(), "nothing is created by looking");
     }
