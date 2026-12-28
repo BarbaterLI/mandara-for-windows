@@ -19,9 +19,7 @@ use windows::Win32::Media::Audio::{
     eMultimedia, eRender,
 };
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, CoCreateInstance, CoInitializeEx, CoTaskMemFree, COINIT_MULTITHREADED,
-};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
@@ -38,22 +36,6 @@ const SEPARATORS: [char; 2] = ['\\', '/'];
 /// Who listens to the audio events.
 type Subscribers = Arc<Mutex<Vec<Sender<AudioEvent>>>>;
 
-/// Fans an event out, dropping the receivers that are gone.
-fn push(subscribers: &Subscribers, event: AudioEvent) {
-    if let Ok(mut list) = subscribers.lock() {
-        list.retain(|sender| sender.send(event).is_ok());
-    }
-}
-
-/// Makes this thread a COM apartment if it is none yet. A thread that
-/// initialized COM already (`S_FALSE`) or as something else
-/// (`RPC_E_CHANGED_MODE`) is fine: COM works on it either way.
-fn ensure_com() {
-    // SAFETY: no reserved parameter; the multi-threaded apartment is what
-    // the audio callbacks and calls are written for.
-    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-}
-
 #[implement(IAudioEndpointVolumeCallback)]
 struct VolumeCallback {
     subscribers: Subscribers,
@@ -63,7 +45,7 @@ impl IAudioEndpointVolumeCallback_Impl for VolumeCallback_Impl {
     fn OnNotify(&self, notify: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> windows::core::Result<()> {
         // SAFETY: the system hands a valid notification for the call.
         let data = unsafe { &*notify };
-        push(
+        crate::fanout::push(
             &self.subscribers,
             AudioEvent::Output(Volume { level: clamp_level(data.fMasterVolume), muted: data.bMuted.as_bool() }),
         );
@@ -95,7 +77,7 @@ impl IMMNotificationClient_Impl for DeviceNotification_Impl {
     fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _device_id: &PCWSTR) -> windows::core::Result<()> {
         if flow == eRender && role == eMultimedia {
             self.stale.store(true, Ordering::Release);
-            push(&self.subscribers, AudioEvent::Sessions);
+            crate::fanout::push(&self.subscribers, AudioEvent::Sessions);
         }
         Ok(())
     }
@@ -129,7 +111,7 @@ unsafe impl Sync for AudioState {}
 impl AudioState {
     /// Opens the default multimedia output and starts listening to it.
     fn open() -> Result<Self> {
-        ensure_com();
+        crate::com::ensure_com();
         // SAFETY: the class id is the device enumerator's; no outer
         // unknown, any server.
         let enumerator: IMMDeviceEnumerator = unsafe { CoCreateInstance(&CLSID_MMDEVICEENUMERATOR, None, CLSCTX_ALL) }.map_err(ffi::err)?;
@@ -214,7 +196,7 @@ impl AudioState {
 
 impl Drop for AudioState {
     fn drop(&mut self) {
-        ensure_com();
+        crate::com::ensure_com();
         // SAFETY: both callbacks were registered by the constructor and
         // outlive it.
         unsafe {

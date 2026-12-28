@@ -25,6 +25,8 @@ mandara-platform.workspace = true
 # by name and not only through `windows`.
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+    "Foundation",
+    "Media_Control",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",

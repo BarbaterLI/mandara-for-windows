@@ -40,15 +40,18 @@ pub mod audio;
 pub mod autostart;
 pub mod click_through;
 pub mod clipboard;
+pub mod com;
 pub mod desktop_layer;
 pub mod display;
 pub mod events;
+pub mod fanout;
 pub mod ffi;
 pub mod fonts;
 pub mod idle;
 pub mod ipc;
 pub mod keyboard;
 pub mod layered_window;
+pub mod media;
 pub mod paths;
 pub mod power;
 pub mod probe_window;
@@ -80,6 +83,8 @@ pub struct WindowsPlatform {
     events: Option<events::MessageWindow>,
     /// The default output, opened on the first audio call.
     audio: Mutex<Option<std::sync::Arc<audio::AudioState>>>,
+    /// The media sessions, followed from the first media call.
+    media: Mutex<Option<std::sync::Arc<media::MediaState>>>,
 }
 
 impl WindowsPlatform {
@@ -89,6 +94,7 @@ impl WindowsPlatform {
             input_regions: Mutex::new(HashMap::new()),
             events: events::MessageWindow::new().ok(),
             audio: Mutex::new(None),
+            media: Mutex::new(None),
         }
     }
 
