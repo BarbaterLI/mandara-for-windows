@@ -96,6 +96,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # A grep that finds nothing is not a failure of the report itself
+          set +e; set +o pipefail
           SHORT=$(git rev-parse --short HEAD)
           {
             echo "windows-port: sync FAILED @ $SHORT"
@@ -163,6 +165,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # A grep that finds nothing is not a failure of the report itself
+          set +e; set +o pipefail
           SHORT=$(git rev-parse --short HEAD)
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "failure" ]; then
@@ -231,6 +235,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # A grep that finds nothing is not a failure of the report itself
+          set +e; set +o pipefail
           SHORT=$(git rev-parse --short HEAD)
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "failure" ]; then
@@ -300,6 +306,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # A grep that finds nothing is not a failure of the report itself
+          set +e; set +o pipefail
           SHORT=$(git rev-parse --short HEAD)
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "failure" ]; then
