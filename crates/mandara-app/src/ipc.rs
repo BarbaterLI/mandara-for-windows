@@ -364,15 +364,30 @@ pub fn read_line_bounded(stream: &UnixStream, max: usize, budget: Duration) -> R
 /// [`MAX_CLIENTS`] threads until it disconnects, and the pipe's DACL has
 /// already limited who may connect.
 #[cfg(windows)]
-fn read_line_bounded(stream: &Connection, max: usize, budget: Duration) -> Result<String> {
+fn read_line_bounded(stream: &mut dyn IpcStream, max: usize, budget: Duration) -> Result<String> {
     let mut no_deadline = |_left: Duration| Ok(());
     read_line_bounded_impl(stream, max, budget, &mut no_deadline)
 }
 
+/// Reads one connection's request for `handle_client`: the transport's
+/// line reader behind one call for both platforms. The Unix socket reads
+/// through a shared reference (its deadline is a socket option on the
+/// handle); the pipe needs the exclusive reader (`Read` is implemented for
+/// `&mut R`, not for `&R`).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn read_request(stream: &mut UnixStream, max: usize, budget: Duration) -> Result<String> {
+    read_line_bounded(stream, max, budget)
+}
+
+#[cfg(windows)]
+fn read_request(stream: &mut Connection, max: usize, budget: Duration) -> Result<String> {
+    read_line_bounded(&mut **stream, max, budget)
+}
+
 /// The line-reading loop both transports share, with each read's deadline
-/// applied through `deadline`.
-fn read_line_bounded_impl<R: Read + ?Sized>(
-    stream: &R,
+/// applied through `deadline`. `stream` is what reads the transport.
+fn read_line_bounded_impl<R: Read>(
+    stream: R,
     max: usize,
     budget: Duration,
     deadline: &mut dyn FnMut(Duration) -> std::io::Result<()>,
@@ -458,7 +473,7 @@ fn wait_reply(rx: &async_channel::Receiver<WireResponse>, asker: &Asker, timeout
 
 fn handle_client(mut stream: Connection, tx: &async_channel::Sender<Request>, limits: Limits) -> Result<()> {
     set_write_deadline(&mut stream, CLIENT_WRITE_TIMEOUT);
-    let response = match read_line_bounded(&stream, limits.max_request, limits.read) {
+    let response = match read_request(&mut stream, limits.max_request, limits.read) {
         Err(err) => WireResponse::err(format!("{err:#}")),
         Ok(line) => match parse_request(&line) {
             Err(err) => WireResponse::err(format!("{err:#}")),
