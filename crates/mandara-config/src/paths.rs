@@ -327,6 +327,10 @@ mod tests {
     fn layout_is_nested_under_mandara() {
         assert!(config_file().ends_with("mandara/config.toml"));
         assert!(generated_dir().ends_with("mandara/generated"));
+        // On Windows the masks are cached under `mandara\cache`.
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         assert!(depth_masks_dir().ends_with("mandara/depth_masks"));
+        #[cfg(windows)]
+        assert!(depth_masks_dir().ends_with("cache/depth_masks"));
     }
 }

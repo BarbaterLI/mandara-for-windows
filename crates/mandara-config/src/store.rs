@@ -1796,6 +1796,15 @@ mod tests {
         assert!(ConfigStore::open(&path).unwrap().repaired().unwrap().announced());
     }
 
+    /// The folder's entries besides the file Windows' write lock keeps
+    /// (Linux and FreeBSD lock the folder itself, which leaves no file).
+    fn entries_beside_the_lock(dir: &Path) -> usize {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter(|entry| entry.as_ref().unwrap().file_name() != ".mandara-write-lock")
+            .count()
+    }
+
     /// A copy whose write fails leaves nothing under the copy's name, so
     /// the next save makes it again instead of taking it as kept.
     #[test]
@@ -1807,7 +1816,7 @@ mod tests {
         let never = |_: &[u8]| false;
         assert!(publish_copy(&copy, b"[bar]\n", never, full, link).is_err());
         assert!(!copy.exists(), "no part of a copy under its name");
-        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0, "nor anywhere else");
+        assert_eq!(entries_beside_the_lock(root.path()), 0, "nor anywhere else");
         let write = |file: &mut fs::File, bytes: &[u8]| file.write_all(bytes);
         assert!(publish_copy(&copy, b"[bar]\n", never, write, link).unwrap());
         assert_eq!(fs::read(&copy).unwrap(), b"[bar]\n");
@@ -1858,7 +1867,7 @@ mod tests {
         fs::write(&stale, "half").unwrap();
         assert!(publish_copy(&copy, b"[bar]\n", |_| false, write, unsupported).unwrap());
         assert_eq!(fs::read(&copy).unwrap(), b"[bar]\n");
-        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1, "no staging file left, stale or new");
+        assert_eq!(entries_beside_the_lock(root.path()), 1, "no staging file left, stale or new");
         assert!(!publish_copy(&copy, b"[bar]\n", |_| false, write, unsupported).unwrap());
     }
 

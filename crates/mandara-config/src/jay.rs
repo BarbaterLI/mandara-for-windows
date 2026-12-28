@@ -294,7 +294,9 @@ pub(crate) mod tests {
 
     #[test]
     fn the_install_guide_shows_the_same_rule() {
-        let guide = include_str!("../../../docs/install.md");
+        // The rule's lines are joined with a line feed; the Windows runner
+        // checks the guide out with carriage returns before them.
+        let guide = include_str!("../../../docs/install.md").replace("\r\n", "\n");
         assert!(guide.contains(&client_rule()));
     }
 

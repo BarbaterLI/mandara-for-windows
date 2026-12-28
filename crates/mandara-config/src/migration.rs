@@ -184,11 +184,17 @@ mod tests {
                 },
             ]
         );
-        let imported = std::fs::read_to_string(config_dir.join("config.toml")).unwrap();
-        // The tilde value was rewritten for this machine, not copied as text.
+        // Read back as a document: a Windows path is escaped in the file's text.
+        let imported: toml::Value =
+            toml::from_str(&std::fs::read_to_string(config_dir.join("config.toml")).unwrap()).unwrap();
+        let imported = |section: &str, key: &str| {
+            imported.get(section).and_then(|table| table.get(key)).and_then(toml::Value::as_str)
+        };
+        // The tilde value was rewritten for this machine, not copied as text
+        // (read back: a Windows path is escaped in the file's text).
         let expanded = crate::paths::home().join("Pictures").join("Wallpapers");
-        assert!(imported.contains(&format!("dir = \"{}\"", expanded.display())));
-        assert!(imported.contains("\"/home/sara/bin/notify\""));
+        assert_eq!(imported("wallpaper", "dir"), Some(expanded.to_str().unwrap()));
+        assert_eq!(imported("media", "script"), Some("/home/sara/bin/notify"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
