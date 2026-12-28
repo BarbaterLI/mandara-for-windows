@@ -38,10 +38,12 @@
 pub mod appbar;
 pub mod autostart;
 pub mod click_through;
+pub mod clipboard;
 pub mod desktop_layer;
 pub mod display;
 pub mod events;
 pub mod ffi;
+pub mod fonts;
 pub mod idle;
 pub mod ipc;
 pub mod keyboard;
