@@ -394,14 +394,12 @@ jobs:
                   # that returned the error, under the test's unwrap.
                   echo 'Failures (test, panic, own frames):'
                   tr -d '\r' < "$log" | awk '
-                    /^---- .* ----$/ { name = $0; seen = 0; frames = 0; shown = 0; next }
-                    name != "" && /panicked at/ { seen = 1; print name; print "  " $0; next }
-                    name != "" && !seen { next }
+                    /^---- .* ----$/ { name = $0; frames = 0; shown = 0; next }
+                    name != "" && /panicked at/ { print name; print "  " $0; frames = 0; shown = 0; next }
                     name != "" && /^stack backtrace:/ { frames = 1; next }
                     name != "" && /^note: / { next }
                     name != "" && frames && shown < 4 && /^ *[0-9]+: mandara_/ { shown++; print "  " $0; next }
                     name != "" && frames && shown <= 4 && /^ +at .*mandara/ { print "  " $0; next }
-                    name != "" && /^ *$/ { name = ""; frames = 0; next }
                     name != "" && !frames { print "  " $0; next }
                   ' "$log" | cut -c1-160 | head -n 260
                 else
