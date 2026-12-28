@@ -10,7 +10,12 @@ pub fn published_stamp(error: &anyhow::Error) -> Option<FileStamp> {
 }
 
 pub(super) fn sync_directory(path: &Path) -> std::io::Result<()> {
-    std::fs::File::open(path)?.sync_all()
+    // The folder is synced where a folder opens as a file (Linux and
+    // FreeBSD); Windows opens neither, and its rename is durable as it is.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    { std::fs::File::open(path)?.sync_all() }
+    #[cfg(windows)]
+    { let _ = path; Ok(()) }
 }
 
 /// A matching read can acknowledge a failed publication only after its sync.
