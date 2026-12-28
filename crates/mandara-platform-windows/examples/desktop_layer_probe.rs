@@ -259,7 +259,7 @@ mod probe {
             );
         }
         println!(
-            "\nsummary: mount lost {} time(s), re-mount failures {failed_remounts}, AppBar notifications {notifications_seen}"
+            "\nsummary: mount lost {lost_mounts} time(s), re-mount failures {failed_remounts}, AppBar notifications {notifications_seen}"
         );
         println!(
             "final parent class: {}",
@@ -323,7 +323,7 @@ mod probe {
                 });
                 let shade = if in_marker {
                     MARKER
-                } else if ((px + row_y) / STRIPE_PX).is_multiple_of(2) {
+                } else if ((px + row_y) / STRIPE_PX) % 2 == 0 {
                     STRIPE_DARK
                 } else {
                     STRIPE_LIGHT
