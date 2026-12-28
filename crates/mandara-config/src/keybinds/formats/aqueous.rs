@@ -108,9 +108,35 @@ fn chord(value: &str) -> bool {
 }
 
 pub fn normalized(value: &str, primary_mod_is_alt: bool) -> Option<String> {
-    // A keysym's name is libxkbcommon's to tell (Linux and FreeBSD).
+    // A keysym's name is libxkbcommon's to tell (Linux and FreeBSD); on
+    // Windows the parser's own key: a typed Latin-1 character, a numbered
+    // function key, or the name of the table it came from.
     #[cfg(windows)]
-    { let _ = (value, primary_mod_is_alt); None }
+    {
+    const FIRST_FUNCTION_KEY: u32 = 0xffbe;
+    const LAST_FUNCTION_KEY: u32 = 0xffd5;
+    let (modifiers, symbol) = parsed(value, primary_mod_is_alt)?;
+    let symbol = symbol?;
+    let key = match symbol {
+        FIRST_FUNCTION_KEY..=LAST_FUNCTION_KEY => (symbol - FIRST_FUNCTION_KEY + 1).to_string(),
+        0x20..=0x7e => char::from_u32(symbol)?.to_string(),
+        named => keys::KEYS
+            .iter()
+            .find(|(_, keysym)| *keysym == named)
+            .map(|(name, _)| name.to_ascii_lowercase())?,
+    };
+    Some(crate::compositor::chord(
+        [
+            (SHIFT, "shift"),
+            (CTRL, "ctrl"),
+            (ALT, "alt"),
+            (SUPER, "super"),
+        ]
+        .into_iter()
+        .filter_map(|(mask, name)| (modifiers & mask != 0).then_some(name)),
+        &key,
+    ))
+    }
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
     let (modifiers, symbol) = parsed(value, primary_mod_is_alt)?;

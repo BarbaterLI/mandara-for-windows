@@ -15,10 +15,44 @@ const MODIFIERS: [(&str, i32); 5] = [
 ];
 
 /// Compare native Qt sequences with shell bindings using Qt's XKB mapping
-/// (libxkbcommon's: on Windows no Qt sequence compares).
+/// (libxkbcommon's; on Windows the function keys and the Latin-1 range).
 pub fn keybind(binding: &crate::compositor::Keybind) -> Option<i32> {
+    // Windows has no libxkbcommon: the function keys by their number and
+    // the Latin-1 range (a typed character, or an X11 name in it) as Qt's
+    // own key codes, which X11 defines them equal to.
     #[cfg(windows)]
-    { let _ = binding; None }
+    {
+    let name = binding.keysym();
+    let function = name
+        .strip_prefix('F')
+        .and_then(|number| number.parse::<i32>().ok())
+        .filter(|number| (1..=35).contains(number))
+        .map(|number| F1 + number - 1);
+    let character = || {
+        let mut typed = binding.key.trim().chars();
+        let character = match (typed.next(), typed.next()) {
+            (Some(character), None) => character,
+            _ => char::from_u32(super::cosmic::keysym(&name)).filter(|character| *character < '\u{80}')?,
+        };
+        if character.is_control() {
+            return None;
+        }
+        let mut upper = character.to_uppercase();
+        let key = upper.next()?;
+        Some(if upper.next().is_none() { key } else { character } as i32)
+    };
+    let mut key = function.or_else(character)?;
+    for modifier in &binding.mods {
+        key |= match crate::compositor::normalize_mod(modifier)? {
+            "shift" => MODIFIERS[0].1,
+            "ctrl" => MODIFIERS[1].1,
+            "alt" => MODIFIERS[2].1,
+            "super" => MODIFIERS[3].1,
+            _ => return None,
+        };
+    }
+    Some(key)
+    }
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
     use xkbcommon::xkb;
