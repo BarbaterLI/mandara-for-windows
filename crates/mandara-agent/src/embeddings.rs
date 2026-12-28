@@ -283,7 +283,9 @@ mod tests {
 
     /// Time cold loading apart from warm query embedding and ranking. Run with
     /// `cargo test --release -p mandara-services pinned_router_times -- --ignored --nocapture`
-    /// and a private `XDG_DATA_HOME` holding the pinned router.
+    /// and a private `XDG_DATA_HOME` holding the pinned router (it times
+    /// tract's rayon executor, which its Windows build does not have).
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     #[ignore = "benchmark: requires the pinned router files in a private XDG data directory"]
     fn pinned_router_times_cold_loading_apart_from_warm_retrieval() {

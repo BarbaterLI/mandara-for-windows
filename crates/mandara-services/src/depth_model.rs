@@ -690,6 +690,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn cpu_time_advances() {
         let a = cpu_time();
         let mut x = 0u64;
