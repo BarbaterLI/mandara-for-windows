@@ -305,8 +305,11 @@ jobs:
       - name: "cargo test: config and services on Windows (reported, not counted)"
         continue-on-error: true
         env:
-          # The report reads the frames of each failure to name the call that failed.
+          # The report reads the frames of each failure to name the call that
+          # failed: the frames need line tables (the test profile has none)
+          # and a backtrace printed.
           RUST_BACKTRACE: 1
+          CARGO_PROFILE_TEST_DEBUG: line-tables-only
         run: |
           # (the shell runs with `-e`: the exit code is taken by hand)
           failed=()
@@ -387,10 +390,10 @@ jobs:
                   # that returned the error, under the test's unwrap.
                   echo 'Failures (test, panic, own frames):'
                   tr -d '\r' < "$log" | awk '
-                    /^---- .* ----$/ { name = $0; next }
-                    name != "" && /panicked at/ { print name; print "  " $0; next }
-                    name != "" && /^stdout/ { next }
-                    name != "" && /^stack backtrace:/ { frames = 1; shown = 0; next }
+                    /^---- .* ----$/ { name = $0; seen = 0; frames = 0; shown = 0; next }
+                    name != "" && /panicked at/ { seen = 1; print name; print "  " $0; next }
+                    name != "" && !seen { next }
+                    name != "" && /^stack backtrace:/ { frames = 1; next }
                     name != "" && /^note: / { next }
                     name != "" && frames && shown < 4 && /^ *[0-9]+: mandara_/ { shown++; print "  " $0; next }
                     name != "" && frames && shown <= 4 && /^ +at .*mandara/ { print "  " $0; next }

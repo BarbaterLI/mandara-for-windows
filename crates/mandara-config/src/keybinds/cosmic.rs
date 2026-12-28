@@ -14,7 +14,7 @@ pub(crate) fn keysym(name: &str) -> u32 {
     #[cfg(windows)]
     {
         named_keysym(name).unwrap_or_else(|| {
-            name.strip_prefix('f')
+            name.strip_prefix('F').or_else(|| name.strip_prefix('f'))
                 .and_then(|digits| digits.parse::<u32>().ok())
                 .filter(|number| (1..=FUNCTION_KEYS).contains(number))
                 .map(|number| F1 + number - 1)
