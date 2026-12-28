@@ -402,6 +402,17 @@ fn fix_niri_missing_key(target: Target, mut got: Vec<Diagnostic>) -> Vec<Diagnos
     got
 }
 
+/// Windows: where a missing include's diagnostic is placed, reported in
+/// the CI report until it is where the other platforms put it.
+#[cfg(windows)]
+#[test]
+fn windows_places_a_missing_include() {
+    let ctx = ParseContext::new(Target::Niri, &fixtures().join("niri/missing.kdl"));
+    let resolved = ctx.resolve("missing.kdl");
+    let got = diagnose(Target::Niri, "niri/missing.kdl", "niri/missing");
+    panic!("root {:?} files {:?} resolved {:?} diagnostics {got:#?}", ctx.root, ctx.files, resolved);
+}
+
 #[test]
 fn golden_outputs_parse_into_diagnostics() {
     for target in [Target::Mango, Target::Niri, Target::Umbriel, Target::Sway] {

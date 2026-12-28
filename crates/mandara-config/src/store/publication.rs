@@ -46,6 +46,10 @@ pub(super) fn confirm(
 mod tests {
     use super::*;
     use std::io;
+
+    /// The file Windows' write lock keeps in a folder (Linux and FreeBSD lock
+    /// the folder itself, which leaves no file).
+    const WRITE_LOCK_FILE: &str = ".mandara-write-lock";
     #[test]
     fn directory_sync_failures_retain_the_published_inode_receipt() {
         let root = tempfile::tempdir().unwrap();
@@ -61,7 +65,14 @@ mod tests {
         assert_eq!(FileStamp::at(&path).unwrap(), Some(receipt));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "published");
         assert!(format!("{error:#}").contains("injected directory sync failure"));
-        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+        // Windows' write lock stays as a file in the folder.
+        assert_eq!(
+            std::fs::read_dir(root.path())
+                .unwrap()
+                .filter(|entry| entry.as_ref().unwrap().file_name() != WRITE_LOCK_FILE)
+                .count(),
+            1
+        );
         std::fs::write(&path, "newer personal edit").unwrap();
         assert!(lock.check_stamp(Some(receipt)).is_err());
     }
