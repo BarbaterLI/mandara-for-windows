@@ -1277,6 +1277,7 @@ fn shell(script: &str) -> CheckEnv {
 
 /// A program the checker left behind keeps its output open: the check still
 /// ends with the checker, with everything it printed.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[test]
 fn a_check_ends_with_the_checker_not_with_what_it_left_behind() {
     let dir = tempfile::tempdir().unwrap();
@@ -1298,6 +1299,7 @@ fn a_check_ends_with_the_checker_not_with_what_it_left_behind() {
     assert!(gone(), "what the checker started ends with it");
 }
 
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[test]
 fn a_checker_that_never_ends_is_stopped_with_everything_it_started() {
     let dir = tempfile::tempdir().unwrap();

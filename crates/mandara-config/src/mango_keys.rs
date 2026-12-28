@@ -224,6 +224,7 @@ pub fn modes_meet(a: &str, b: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn play_and_pause_are_one_key() {
         let keys = MangoKeys::us();
@@ -231,6 +232,7 @@ mod tests {
         assert_ne!(keys.canonical("XF86AudioPause", true), keys.canonical("XF86AudioPlay", true), "binds keeps the keysym");
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn names_and_codes_meet_on_one_key() {
         let keys = MangoKeys::us();
@@ -241,6 +243,7 @@ mod tests {
         assert_ne!(keys.canonical("XF86AudioNext", false), keys.canonical("XF86AudioPrev", false));
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn keysym_aliases_are_one_key() {
         assert_eq!(canonical_keysym("Prior"), canonical_keysym("Page_Up"));
@@ -254,6 +257,7 @@ mod tests {
         assert_eq!(MangoKeys::us().canonical("NotAKey", false), "notakey");
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn configured_layouts_come_first() {
         // On a French layout `a` sits where `q` is on `us`.

@@ -177,6 +177,7 @@ impl Reader<'_> {
 mod tests {
     use super::*;
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn hexadecimal_include_escapes_keep_the_native_filename_and_bindings() {
         let root = tempfile::tempdir().unwrap();

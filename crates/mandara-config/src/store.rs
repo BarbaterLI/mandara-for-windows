@@ -2155,6 +2155,65 @@ mod tests {
         assert!(unrelated.exists(), "other files' temporaries are not ours");
     }
 
+    /// What a flush over an existing file does, step by step, on Windows:
+    /// every step says its outcome, so a failure names its call.
+    #[cfg(windows)]
+    #[test]
+    fn windows_names_the_step_of_a_flush_over_an_existing_file() {
+        use mandara_theme::templates::{FileStamp, WriteLock};
+        use std::io::Write as _;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("config.toml");
+        // The first flush writes the file; the steps after it are the ones
+        // a flush over the file takes.
+        let mut store = ConfigStore::open(&path).unwrap();
+        store.update(|c| c.motion.mass = 2.0);
+        /// One step's outcome: its raw error, kind and message when it failed.
+        fn step(steps: &mut Vec<String>, name: &str, result: std::io::Result<()>) {
+            steps.push(format!(
+                "{name}: {:?}",
+                result.map_err(|error| (error.raw_os_error(), error.kind(), error.to_string()))
+            ));
+        }
+        let mut steps = Vec::new();
+        let target = path.canonicalize().unwrap();
+        steps.push(format!("canonical: {}", target.display()));
+        match WriteLock::new(&target) {
+            Ok(lock) => {
+                let at = FileStamp::at(lock.target());
+                match &at {
+                    Ok(Some(stamp)) => steps.push(format!("stamp at: {stamp:?}")),
+                    Ok(None) => steps.push("stamp at: none".into()),
+                    Err(error) => steps.push(format!("stamp at: {error}")),
+                }
+                let before = at.as_ref().ok().copied().flatten();
+                let permissions = fs::metadata(lock.target()).ok().map(|meta| meta.permissions());
+                steps.push(format!("permissions: {permissions:?}"));
+                let dir = lock.target().parent().unwrap();
+                let tmp = dir.join(".config.toml.0.0.0.tmp");
+                match private_temporary(&tmp) {
+                    Ok(mut file) => {
+                        step(&mut steps, "write", file.write_all(b"[bar]\nheight = 2.0\n"));
+                        if let Some(permissions) = permissions.clone() {
+                            step(&mut steps, "set_permissions", file.set_permissions(permissions));
+                        }
+                        step(&mut steps, "sync_all", file.sync_all());
+                        step(&mut steps, "stamp of", FileStamp::of(&file).map(|_| ()));
+                        step(&mut steps, "check_stamp", lock.check_stamp(before));
+                        step(&mut steps, "rename", fs::rename(&tmp, lock.target()));
+                    }
+                    Err(error) => step(&mut steps, "create", Err(error)),
+                }
+            }
+            Err(error) => step(&mut steps, "lock", Err(std::io::Error::other(error))),
+        }
+        step(&mut steps, "fs::write", fs::write(&path, "[bar]\nheight = 3.0\n"));
+        step(&mut steps, "metadata", fs::metadata(&path).map(|_| ()));
+        step(&mut steps, "open", fs::File::open(&path).map(|_| ()));
+        let flushed = store.flush().map_err(|error| format!("{error:#}"));
+        panic!("steps: {steps:#?}\nflush: {flushed:?}");
+    }
+
     /// The attributes of the file replaced are set on the temporary before
     /// it takes the file's place.
     #[cfg(windows)]

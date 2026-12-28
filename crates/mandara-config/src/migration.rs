@@ -197,9 +197,10 @@ mod tests {
         // The tilde value was rewritten for this machine, not copied as text
         // (read back: a Windows path is escaped in the file's text).
         let expanded = crate::paths::home().join("Pictures").join("Wallpapers");
+        // Compared as paths: the tilde's expansion keeps its own separators.
         assert_eq!(
-            imported("wallpaper", "dir"),
-            Some(expanded.to_str().unwrap())
+            imported("wallpaper", "dir").map(Path::new),
+            Some(expanded.as_path())
         );
         assert_eq!(imported("media", "script"), Some("/home/sara/bin/notify"));
         let _ = std::fs::remove_dir_all(&dir);
