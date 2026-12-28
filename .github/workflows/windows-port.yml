@@ -319,7 +319,7 @@ jobs:
           failed=()
           for spec in "-p mandara-webp" "-p mandara-version" "-p mandara-i18n" \
                       "-p mandara-av1" "-p mandara-media" "-p mandara-wallgen-model" \
-                      "-p mandara-wallgen" \
+                      "-p mandara-wallgen" "-p mandara-theme" \
                       "--manifest-path tools/mandara-delta/Cargo.toml"; do
             echo "::group::cargo test --locked $spec"
             if ! cargo test --locked $spec > "s1$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
