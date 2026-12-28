@@ -1,15 +1,25 @@
 # The Windows port's own checks (branch windows-port only; upstream's ci.yml
 # and release.yml are untouched on main).
 #
-# What this buys the port: a Windows runner for the compile verification
-# the sandbox can never do (no toolchain, no Windows), and a Linux runner
-# for the contracts crate's tests and the platform-audit — the same
-# commands the verification document asks a toolchain machine to run.
+# What this buys the port: a Windows runner for the compile verification the
+# sandbox can never do (no toolchain, no Windows), and a Linux runner for the
+# whole workspace — the port rewrote the platform gates and split
+# mandara-app's IPC transport, and upstream's ci.yml runs only on main.
 #
-# Reporting: on failure the log tail lands as an issue (public API readable
-# from the sandbox); on success as a commit comment (the audit's backlog
-# listing included). That closes the loop for iterating the
-# VERIFY(windows 0.62) notes without local access to either platform.
+# Jobs:
+#   sync        rustfmt and the lockfile, regenerated for the new crates; a
+#               non-empty result is committed back to the branch (marked
+#               [skip ci]; the checks below run on what it pushed).
+#   workspace   the whole workspace on Linux under clippy (warnings are
+#               errors in this workspace) and the platform-neutral crates'
+#               tests.
+#   windows     mandara-platform-windows under clippy, the probe included.
+#   windows-s1  stage 0, S1: the platform-neutral crates build and test on
+#               Windows.
+#
+# Reporting: on failure the log (compact diagnostics first) lands as an issue
+# (public API readable from the sandbox); on success as a commit comment. That
+# closes the loop for iterating without local access to either platform.
 
 name: windows-port
 
@@ -18,25 +28,182 @@ on:
     branches: [windows-port]
   workflow_dispatch:
 
+# A new push replaces the older run of the branch.
+concurrency:
+  group: windows-port
+  cancel-in-progress: true
+
 permissions:
   contents: write
   issues: write
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
 jobs:
+  sync:
+    name: "rustfmt and lockfile (ubuntu-latest)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: cargo fmt, then resolve (writes Cargo.lock)
+        run: |
+          set -o pipefail
+          cargo fmt --all 2>&1 | tee fmt.log
+          cargo metadata --format-version 1 > /dev/null 2> lock.log
+          git status --short
+      - name: Commit back
+        run: |
+          if git diff --quiet; then
+            echo "nothing to sync"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "chore: rustfmt and lockfile sync [skip ci]"
+          git log --oneline -1 --stat | head -n 40
+          git push origin HEAD:windows-port
+      - name: Report
+        if: always() && failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          {
+            echo "windows-port: sync FAILED @ $SHORT"
+            echo
+            echo '```text'
+            git status --short | head -n 40
+            echo '--- fmt'
+            tail -n 60 fmt.log 2>/dev/null
+            echo '--- lock'
+            tail -n 40 lock.log 2>/dev/null
+            echo '```'
+          } > body.md
+          gh issue create --title "windows-port: sync FAILED @ $SHORT" --body-file body.md
+
+  workspace:
+    name: "whole workspace: clippy and tests (ubuntu-24.04)"
+    needs: sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch head, which the sync job may just have moved on.
+          ref: refs/heads/windows-port
+          persist-credentials: false
+      - name: System libraries
+        run: |
+          # Ubuntu's mirrors sometimes stop resolving for a few minutes:
+          # retry the whole update + install with growing pauses.
+          for attempt in 1 2 3 4 5 6; do
+            sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends build-essential pkg-config cmake libxkbcommon-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev && break
+            [ "$attempt" = 6 ] && exit 1
+            echo "apt-get failed (attempt $attempt); retrying in $((attempt * 20)) s"
+            sleep $((attempt * 20))
+          done
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      # Warnings are errors ([workspace.lints] in Cargo.toml). --keep-going
+      # collects the diagnostics of every crate that fails, not only the
+      # first, so each CI round settles as much as it can.
+      - name: clippy (whole workspace, all targets)
+        run: |
+          set -o pipefail
+          cargo clippy --workspace --locked --all-targets --keep-going --message-format=short 2>&1 | tee clippy.log
+      - name: tests (platform-neutral crates)
+        run: |
+          set -o pipefail
+          cargo test --locked \
+            -p mandara-platform -p mandara-config -p mandara-i18n \
+            -p mandara-webp -p mandara-av1 -p mandara-media \
+            -p mandara-wallgen -p mandara-wallgen-model -p mandara-version \
+            -p xtask 2>&1 | tee tests.log
+      - name: platform audit
+        run: |
+          set -o pipefail
+          cargo run -q -p xtask -- platform-audit 2>&1 | tee audit.log
+      - name: Report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          STATUS="${{ job.status }}"
+          if [ "$STATUS" = "failure" ]; then
+            TITLE="windows-port: workspace checks FAILED @ $SHORT"
+          elif [ "$STATUS" = "success" ]; then
+            TITLE="windows-port: workspace checks passed @ $SHORT"
+          else
+            echo "job status: $STATUS (nothing to report)"
+            exit 0
+          fi
+          {
+            echo "$TITLE"
+            echo
+            if [ -f clippy.log ]; then
+              echo 'Clippy diagnostics (unique):'
+              echo '```text'
+              grep -E ': (error|warning)(\[E[0-9]+\])?: ' clippy.log | sort -u | cut -c1-240 | head -n 200
+              echo '```'
+              echo
+            fi
+            if [ -f tests.log ]; then
+              echo 'Tests:'
+              echo '```text'
+              grep -E '^test result|FAILED|panicked at|^    [a-z_:]+$|error(\[E[0-9]+\])?: ' tests.log | cut -c1-240 | head -n 120
+              echo '```'
+              echo
+            fi
+            echo 'Log tail:'
+            echo '```text'
+            for log in clippy.log tests.log audit.log; do
+              [ -f "$log" ] && { echo "--- $log"; tail -n 40 "$log" | cut -c1-200; }
+            done
+            echo '```'
+          } > body.md
+          if [ "$STATUS" = "failure" ]; then
+            gh issue create --title "$TITLE" --body-file body.md
+          else
+            gh api --method POST "repos/${{ github.repository }}/commits/$(git rev-parse HEAD)/comments" -F body="$(cat body.md)" || true
+          fi
+
   windows:
-    name: "cargo check: mandara-platform-windows (windows-latest)"
+    name: "clippy: mandara-platform-windows (windows-latest)"
+    needs: sync
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/windows-port
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - name: cargo check -p mandara-platform-windows --all-targets
+      - name: clippy -p mandara-platform-windows --all-targets
         shell: pwsh
         run: |
-          cargo check -p mandara-platform-windows --all-targets *>&1 | Tee-Object -FilePath check.log
+          cargo clippy -p mandara-platform-windows --locked --all-targets --message-format=short *>&1 | Tee-Object -FilePath clippy.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Report
         if: always()
@@ -46,45 +213,68 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           SHORT=$(git rev-parse --short HEAD)
-          if [ "${{ job.status }}" = "failure" ]; then
-            TITLE="windows-port: cargo check FAILED @ $SHORT"
+          STATUS="${{ job.status }}"
+          if [ "$STATUS" = "failure" ]; then
+            TITLE="windows-port: windows clippy FAILED @ $SHORT"
+          elif [ "$STATUS" = "success" ]; then
+            TITLE="windows-port: windows clippy passed @ $SHORT"
           else
-            TITLE="windows-port: cargo check passed @ $SHORT"
+            echo "job status: $STATUS (nothing to report)"
+            exit 0
           fi
           {
             echo "$TITLE"
             echo
             echo '```text'
-            tail -n 400 check.log
+            grep -E ': (error|warning)(\[E[0-9]+\])?: ' clippy.log | sort -u | cut -c1-240 | head -n 150
+            echo
+            tail -n 40 clippy.log | cut -c1-200
             echo '```'
           } > body.md
-          if [ "${{ job.status }}" = "failure" ]; then
+          if [ "$STATUS" = "failure" ]; then
             gh issue create --title "$TITLE" --body-file body.md
           else
-            gh api --method POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body="$(cat body.md)" || true
+            gh api --method POST "repos/${{ github.repository }}/commits/$(git rev-parse HEAD)/comments" -F body="$(cat body.md)" || true
           fi
 
-  linux:
-    name: "contracts, tests and the platform audit (ubuntu-latest)"
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+  windows-s1:
+    name: "stage 0 S1: platform-neutral crates on Windows (windows-latest)"
+    needs: sync
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/windows-port
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - name: cargo check / test / audit
+      # One log per crate; a failing crate does not hide the others' result.
+      - name: cargo test
         run: |
           set -o pipefail
-          {
-            set -e
-            cargo check -p mandara-platform --all-targets
-            cargo test -p mandara-platform
-            cargo check -p mandara-platform-windows --all-targets
-            cargo check -p xtask
-            cargo run -q -p xtask -- platform-audit
-          } 2>&1 | tee linux.log
+          failed=()
+          for spec in "-p mandara-webp" "-p mandara-version" "-p mandara-i18n" \
+                      "-p mandara-av1" "-p mandara-media" "-p mandara-wallgen-model" \
+                      "-p mandara-wallgen" "-p mandara-agent" \
+                      "--manifest-path tools/mandara-delta/Cargo.toml"; do
+            echo "::group::cargo test --locked $spec"
+            if ! cargo test --locked $spec > "s1$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
+              failed+=("$spec")
+            fi
+            echo "::endgroup::"
+          done
+          cat s1*.log > s1.log
+          if [ "${#failed[@]}" -ne 0 ]; then
+            { echo "FAILED (${#failed[@]}): ${failed[*]}"; } | tee -a s1.log
+            exit 1
+          fi
+          echo "all crates passed"
       - name: Report
         if: always()
         env:
@@ -92,20 +282,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           SHORT=$(git rev-parse --short HEAD)
-          if [ "${{ job.status }}" = "failure" ]; then
-            TITLE="windows-port: linux checks FAILED @ $SHORT"
+          STATUS="${{ job.status }}"
+          if [ "$STATUS" = "failure" ]; then
+            TITLE="windows-port: S1 (crates on Windows) FAILED @ $SHORT"
+          elif [ "$STATUS" = "success" ]; then
+            TITLE="windows-port: S1 (crates on Windows) passed @ $SHORT"
           else
-            TITLE="windows-port: linux checks passed @ $SHORT"
+            echo "job status: $STATUS (nothing to report)"
+            exit 0
           fi
           {
             echo "$TITLE"
             echo
             echo '```text'
-            tail -n 400 linux.log
+            grep -E '^    (Checking|Compiling) mandara|^error(\[E[0-9]+\])?: |^test result|FAILED|panicked at' s1.log | cut -c1-240 | head -n 160
+            echo
+            echo '--- tail'
+            tail -n 60 s1.log | cut -c1-200
             echo '```'
           } > body.md
-          if [ "${{ job.status }}" = "failure" ]; then
+          if [ "$STATUS" = "failure" ]; then
             gh issue create --title "$TITLE" --body-file body.md
           else
-            gh api --method POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body="$(cat body.md)" || true
+            gh api --method POST "repos/${{ github.repository }}/commits/$(git rev-parse HEAD)/comments" -F body="$(cat body.md)" || true
           fi
