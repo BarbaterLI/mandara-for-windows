@@ -6,7 +6,7 @@ use anyhow::{Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, Write},
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -163,16 +163,21 @@ fn download_into(model: &Model, dir: &std::path::Path, cancel: &AtomicBool, prog
             }
         }
         let part = dir.join(format!("{}.part", f.name));
-        let mut out = OpenOptions::new().create(true).truncate(false).read(true).append(true).open(&part)?;
+        // Written at the cursor, which the hash leaves at the end of what
+        // was read, and not in append mode: Windows refuses to shorten a
+        // handle that only appends.
+        let mut out = OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&part)?;
         let (mut got, mut hash) = hash_file(&mut out, cancel)?;
         if got >= f.size {
             out.set_len(0)?;
+            out.seek(std::io::SeekFrom::Start(0))?;
             got = 0;
             hash = Sha256::new();
         }
         let mut response = agent.get(f.url).header("Range", &format!("bytes={got}-")).call()?;
         if got > 0 && response.status().as_u16() != 206 {
             out.set_len(0)?;
+            out.seek(std::io::SeekFrom::Start(0))?;
             got = 0;
             hash = Sha256::new();
         }
