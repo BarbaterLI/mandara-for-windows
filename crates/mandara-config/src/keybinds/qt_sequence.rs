@@ -17,13 +17,25 @@ const MODIFIERS: [(&str, i32); 5] = [
 /// Compare native Qt sequences with shell bindings using Qt's XKB mapping
 /// (libxkbcommon's; on Windows the function keys and the Latin-1 range).
 pub fn keybind(binding: &crate::compositor::Keybind) -> Option<i32> {
-    // Windows has no libxkbcommon: the function keys by their number and
-    // the Latin-1 range (a typed character, or an X11 name in it) as Qt's
-    // own key codes, which X11 defines them equal to.
+    // Windows has no libxkbcommon: Qt's own X11 table by the key's name,
+    // the function keys by their number and the Latin-1 range (a typed
+    // character, or an X11 name in it) as Qt's key codes, which X11
+    // defines them equal to.
     #[cfg(windows)]
     {
-    let name = binding.keysym();
-    let function = name
+    // Space and underscore read alike (`Page Up`, `Page_Up`).
+    let name = binding.keysym().replace([' ', '_'], "");
+    // The keys X11 names twice, as Qt's table spells them.
+    const ALIASES: &[(&str, &str)] = &[("PageUp", "Prior"), ("PageDown", "Next")];
+    let canonical = ALIASES
+        .iter()
+        .find(|(alias, _)| name.eq_ignore_ascii_case(alias))
+        .map_or(name.as_str(), |(_, canonical)| *canonical);
+    let named = super::qt_xkb::KEYS
+        .iter()
+        .find(|(name, _)| canonical == *name)
+        .map(|(_, key)| *key);
+    let function = canonical
         .strip_prefix('F')
         .and_then(|number| number.parse::<i32>().ok())
         .filter(|number| (1..=35).contains(number))
@@ -41,7 +53,7 @@ pub fn keybind(binding: &crate::compositor::Keybind) -> Option<i32> {
         let key = upper.next()?;
         Some(if upper.next().is_none() { key } else { character } as i32)
     };
-    let mut key = function.or_else(character)?;
+    let mut key = named.or(function).or_else(character)?;
     for modifier in &binding.mods {
         key |= match crate::compositor::normalize_mod(modifier)? {
             "shift" => MODIFIERS[0].1,

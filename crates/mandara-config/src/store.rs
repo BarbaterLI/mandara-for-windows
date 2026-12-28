@@ -2155,11 +2155,13 @@ mod tests {
         assert!(unrelated.exists(), "other files' temporaries are not ours");
     }
 
-    /// What a flush over an existing file does, step by step, on Windows:
-    /// every step says its outcome, so a failure names its call.
+    /// What a flush over an existing file does, step by step, on Windows,
+    /// from the lock (whose target the first flush leaves canonical, which
+    /// Windows spells verbatim) to the flush itself; every step says its
+    /// outcome, so a failure names its call.
     #[cfg(windows)]
     #[test]
-    fn windows_names_the_step_of_a_flush_over_an_existing_file() {
+    fn a_flush_over_an_existing_file_takes_every_step_on_windows() {
         use mandara_theme::templates::{FileStamp, WriteLock};
         use std::io::Write as _;
         let root = tempfile::tempdir().unwrap();
@@ -2210,8 +2212,12 @@ mod tests {
         step(&mut steps, "fs::write", fs::write(&path, "[bar]\nheight = 3.0\n"));
         step(&mut steps, "metadata", fs::metadata(&path).map(|_| ()));
         step(&mut steps, "open", fs::File::open(&path).map(|_| ()));
-        let flushed = store.flush().map_err(|error| format!("{error:#}"));
-        panic!("steps: {steps:#?}\nflush: {flushed:?}");
+        step(
+            &mut steps,
+            "flush",
+            store.flush().map_err(|error| std::io::Error::other(format!("{error:#}"))),
+        );
+        assert!(steps.iter().all(|step| step.ends_with(": Ok(())")), "{steps:#?}");
     }
 
     /// The attributes of the file replaced are set on the temporary before

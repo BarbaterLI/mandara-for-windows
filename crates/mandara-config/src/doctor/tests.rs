@@ -27,7 +27,12 @@ fn fixtures() -> PathBuf {
 fn read_fixture(rel: &str) -> String {
     std::fs::read_to_string(fixtures().join(rel))
         .unwrap_or_default()
-        .replace("@FIXTURES@", &fixtures().display().to_string())
+        // The fixture folder's path as every checker's output takes it:
+        // Umbriel's is JSON, where a backslash is an escape.
+        .replace(
+            "@FIXTURES@",
+            &fixtures().display().to_string().replace('\\', "/"),
+        )
 }
 
 /// Parses the captured output `out` (without extension) for the config

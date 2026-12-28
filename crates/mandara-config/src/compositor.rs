@@ -5966,6 +5966,7 @@ value = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'"
         );
     }
 
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn mango_output_skips_conflicts_and_uses_real_keys() {
         let cfg = CompositorConfig::default();

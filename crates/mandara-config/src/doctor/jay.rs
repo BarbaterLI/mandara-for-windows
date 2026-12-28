@@ -590,6 +590,7 @@ on-lid-closed = { type = "exec", exec = "gone-h" }
 
     /// Jay stays up on its own defaults after it turned the config down. Its
     /// log says so, and the check ends there instead of at its time limit.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     #[test]
     fn a_check_ends_once_jay_goes_on_without_the_config() {
         let dir = tempfile::tempdir().unwrap();
