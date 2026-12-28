@@ -681,6 +681,41 @@ mod tests {
     /// off) still has an earlier interrupted batch put back first: the
     /// native file and the generated companion never stay out of step
     /// waiting for an edit that is wanted. It writes nothing of its own.
+    /// Windows: what the interrupted batches leave, for the CI report.
+    #[cfg(windows)]
+    #[test]
+    fn windows_reports_the_interrupted_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        let native = dir.path().join("native");
+        let generated = dir.path().join("generated");
+        fs::write(&native, "old native").unwrap();
+        fs::write(&generated, "old generated").unwrap();
+        let mut report = Vec::new();
+        for round in 0..2 {
+            if round == 1 {
+                fs::write(&native, "old native").unwrap();
+                fs::write(&generated, "old generated").unwrap();
+            }
+            let (first, second) = WriteLock::pair(&native, Some(&generated)).unwrap();
+            let second = second.unwrap();
+            let check = Check { native: &native, generated: &generated, reject: false, live_failure: false, foreign: false, restored: Cell::new(false) };
+            let edits = pair_edits(&first, &second);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                guarded_batch_using(&edits, &check, None, |lock, stamp, body| {
+                    crate::store::write_atomic_checked(lock, stamp, body.as_bytes())?;
+                    panic!("killed");
+                })
+            }));
+            report.push(format!(
+                "round {round}: {:?}",
+                outcome.map(|result| result.map_err(|error| format!("{error:#}")))
+            ));
+            report.push(format!("journal exists: {}", super::super::journal::journal_path(&native).exists()));
+            report.push(format!("native: {:?}", fs::read_to_string(&native)));
+        }
+        panic!("{report:#?}");
+    }
+
     #[test]
     fn a_refused_begin_still_puts_back_an_interrupted_batch() {
         struct Refused;

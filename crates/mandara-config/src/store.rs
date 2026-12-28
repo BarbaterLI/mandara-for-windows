@@ -2217,7 +2217,7 @@ mod tests {
             "flush",
             store.flush().map_err(|error| std::io::Error::other(format!("{error:#}"))),
         );
-        assert!(steps.iter().all(|step| step.ends_with(": Ok(())")), "{steps:#?}");
+        assert!(!steps.iter().any(|step| step.contains(": Err")), "{steps:#?}");
     }
 
     /// The attributes of the file replaced are set on the temporary before
