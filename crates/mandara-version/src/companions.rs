@@ -221,7 +221,7 @@ impl LockError {
 /// behind), waiting at most `timeout` for whoever holds it. Never nest two
 /// locks on one folder in one process: they would wait for each other.
 pub fn lock_folder(dir: &Path, timeout: Duration) -> Result<FolderLock, LockError> {
-    let file = std::fs::File::open(dir).map_err(|e| LockError::Failed(dir.to_path_buf(), e))?;
+    let file = open_lock_target(dir).map_err(|e| LockError::Failed(dir.to_path_buf(), e))?;
     let start = Instant::now();
     loop {
         match file.try_lock() {
@@ -231,6 +231,24 @@ pub fn lock_folder(dir: &Path, timeout: Duration) -> Result<FolderLock, LockErro
             Err(std::fs::TryLockError::Error(e)) => return Err(LockError::Failed(dir.to_path_buf(), e)),
         }
     }
+}
+
+/// What a folder lock is taken on: the folder itself on Linux and
+/// FreeBSD (`flock` on it leaves no file behind). A folder cannot be
+/// opened as a file on Windows, so the lock is taken on the lock file this
+/// creates and holds there.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn open_lock_target(dir: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(dir)
+}
+
+/// The file a Windows folder lock is taken on (and leaves behind).
+#[cfg(windows)]
+const LOCK_FILE: &str = ".mandara-lock";
+
+#[cfg(windows)]
+fn open_lock_target(dir: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join(LOCK_FILE))
 }
 
 /// The lock held while a shell or one of its companions is replaced (by
@@ -638,8 +656,11 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(150));
         drop(held);
         drop(lock_folder(&dir, Duration::ZERO).unwrap());
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         assert!(std::fs::read_dir(&dir).unwrap().next().is_none(), "no lock file is left behind");
-        std::fs::remove_dir(&dir).unwrap();
+        #[cfg(windows)]
+        assert!(std::fs::read_dir(&dir).unwrap().any(|e| e.map(|e| e.file_name() == LOCK_FILE).unwrap_or(false)), "the lock file is what gets locked");
+        std::fs::remove_dir_all(&dir).unwrap();
         assert!(matches!(lock_folder(&dir, Duration::ZERO), Err(LockError::Failed(..))), "a missing folder can't be locked");
     }
 
@@ -671,7 +692,14 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mandara-version-pair-{}", std::process::id()));
         // A run stopped halfway may have left its files under this name.
         let _ = std::fs::remove_dir_all(&root);
-        let bin = root.join("odd\nprefix/bin");
+        // Linux and FreeBSD allow a newline in a name (the record carries
+        // any path); Windows does not, so there the name has a space and a
+        // non-ASCII letter instead.
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let odd_name = "odd\nprefix";
+        #[cfg(windows)]
+        let odd_name = "odd prefix \u{fc}";
+        let bin = root.join(odd_name).join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let (shell, agent) = (bin.join("mandara"), bin.join(AGENT.binary));
         let shell_backup = backup_path(&shell);
