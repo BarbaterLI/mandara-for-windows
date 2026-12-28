@@ -406,9 +406,12 @@ mod tests {
 
     #[test]
     fn quick_start_installs_into_the_dev_folder() {
-        let steps = quick_start(std::path::Path::new("/home/u/.local/share/mandara/plugins-dev"));
+        let dev_dir = std::path::Path::new("/home/u/.local/share/mandara/plugins-dev");
+        let steps = quick_start(dev_dir);
         assert_eq!(steps.len(), 4);
-        assert!(steps[3].commands.contains("/home/u/.local/share/mandara/plugins-dev/my-plugin/plugin.wasm"));
+        // The folder as the platform writes it (Windows: its own separators).
+        let plugin = format!("{}/plugin.wasm", dev_dir.join("my-plugin").display());
+        assert!(steps[3].commands.contains(&plugin), "{}", steps[3].commands);
         assert!(steps.iter().all(|s| !s.commands.is_empty()));
         assert!(GUIDE_URL.starts_with("https://") && GUIDE_URL.ends_with("/PLUGINS.md"));
     }
