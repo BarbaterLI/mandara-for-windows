@@ -27,6 +27,13 @@ blocking = "1"
 futures.workspace = true
 async-channel.workspace = true
 ureq.workspace = true
+# The plugin marketplace unpacks releases and stages installs in a private
+# folder, and the thumbnail cache publishes into one: pure-Rust archive
+# codecs and temporary files, on every platform the plugin runtime builds
+# for.
+flate2.workspace = true
+tar.workspace = true
+tempfile.workspace = true
 tract-onnx.workspace = true
 image.workspace = true
 anyhow.workspace = true
@@ -90,8 +97,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 httparse = "1"
 rustfft.workspace = true
-flate2.workspace = true
-tar.workspace = true
 toml = { workspace = true, features = ["display"] }
 toml_edit.workspace = true
 rustix = { workspace = true, features = ["event", "time"] }
@@ -106,7 +111,6 @@ chrono-tz = "0.10"
 hmac = { version = "0.12", default-features = false }
 sha1 = { version = "0.10", default-features = false }
 md-5.workspace = true
-tempfile.workspace = true
 rqrr = { version = "0.11", default-features = false }
 palette.workspace = true
 libc.workspace = true

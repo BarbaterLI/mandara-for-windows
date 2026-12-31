@@ -48,17 +48,15 @@ fn extension(bytes: &[u8]) -> Result<&'static str, String> {
 }
 
 fn store_in(root: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
-    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
     let extension = extension(bytes)?;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(root).map_err(|e| e.to_string())?;
+    create_cache_dir(root).map_err(|e| e.to_string())?;
     // Shell and Studio share this cache, so publication and pruning need a process-shared lock.
-    let lock = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
-        .mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(root.join(".cache.lock")).map_err(|e| e.to_string())?;
+    let lock = open_cache_file(&root.join(".cache.lock"), true).map_err(|e| e.to_string())?;
     lock.lock().map_err(|e| e.to_string())?;
     let path = root.join(format!("{:x}.{extension}", Sha256::digest(bytes)));
     // The same picture again: mark it recently used (eviction is least
     // recently used first) instead of writing it again.
-    if let Ok(existing) = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&path)
+    if let Ok(existing) = open_cache_file(&path, false)
         && existing.metadata().is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
         && existing.set_modified(std::time::SystemTime::now()).is_ok()
     {
@@ -75,6 +73,33 @@ fn store_in(root: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
         };
     }
     Ok(path)
+}
+
+/// The cache folder, private to the user where the system has the notion.
+fn create_cache_dir(root: &Path) -> std::io::Result<()> {
+    let builder = std::fs::DirBuilder::new().recursive(true);
+    #[cfg(unix)]
+    let builder = {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700)
+    };
+    builder.create(root)
+}
+
+/// Opens a file of the cache, created when asked and never truncated. On
+/// Unix it is the user's alone and is opened without following a symlink:
+/// the cache can sit in a folder other accounts read. Windows has no file
+/// mode or no-follow flag for an ordinary file; the folder's own access
+/// rights stand in.
+fn open_cache_file(path: &Path, create: bool) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(create).write(true).create(create).truncate(false);
+    #[cfg(unix)]
+    let options = {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+    };
+    options.open(path)
 }
 
 fn cache_name(name: &str) -> bool {

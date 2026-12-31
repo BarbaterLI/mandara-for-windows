@@ -8,6 +8,9 @@
 #[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod test_process;
 
+/// The archive path rules, on every platform (the plugin runtime checks
+/// entries with them); the installer that reads archives is below.
+pub mod archive_paths;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod accounts;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -131,7 +134,6 @@ pub mod location;
 pub mod logind;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod lyrics;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod marketplace;
 pub mod memory;
 pub mod models;
@@ -164,7 +166,6 @@ pub mod phone_connect;
 pub mod plasma_lock;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod plugin_files;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod plugin_net;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub mod polkit;
