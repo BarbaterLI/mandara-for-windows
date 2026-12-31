@@ -288,7 +288,9 @@ jobs:
         shell: bash
     env:
       # The crates being brought to Windows next, one per round of reports.
-      NEXT_CRATES: "mandara-plugins"
+      # None at the moment: the shell itself (app, core, compositor, ui)
+      # waits on the stage 0 hardware probes S2 / S3.
+      NEXT_CRATES: ""
     steps:
       # Git for Windows checks text out with carriage returns unless told
       # otherwise; the fixtures and guides the tests compile in are written
@@ -309,7 +311,7 @@ jobs:
         run: |
           set -o pipefail
           failed=()
-          for spec in "-p mandara-theme" "-p mandara-config" "-p mandara-services"; do
+          for spec in "-p mandara-theme" "-p mandara-config" "-p mandara-services" "-p mandara-plugins"; do
             echo "::group::cargo clippy --locked --all-targets $spec"
             if ! cargo clippy --locked --all-targets $spec > "s1_clippy$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then
               failed+=("$spec")
@@ -363,7 +365,7 @@ jobs:
           for spec in "-p mandara-webp" "-p mandara-version" "-p mandara-i18n" \
                       "-p mandara-av1" "-p mandara-media" "-p mandara-wallgen-model" \
                       "-p mandara-wallgen" "-p mandara-theme" "-p mandara-config" \
-                      "-p mandara-services" "-p mandara-agent" \
+                      "-p mandara-services" "-p mandara-agent" "-p mandara-plugins" \
                       "--manifest-path tools/mandara-delta/Cargo.toml"; do
             echo "::group::cargo test --locked $spec"
             if ! cargo test --locked $spec > "s1$(echo "$spec" | tr -c 'a-zA-Z0-9\n' '_').log" 2>&1; then

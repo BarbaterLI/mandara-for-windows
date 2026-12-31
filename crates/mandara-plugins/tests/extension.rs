@@ -77,6 +77,9 @@ fn use_scratch_cache() {
         unsafe {
             std::env::set_var("XDG_CACHE_HOME", &cache);
             std::env::set_var("XDG_DATA_HOME", cache.join("data"));
+            // Windows finds both under %LOCALAPPDATA% instead.
+            #[cfg(target_os = "windows")]
+            std::env::set_var("LOCALAPPDATA", cache.join("data"));
         }
     });
 }

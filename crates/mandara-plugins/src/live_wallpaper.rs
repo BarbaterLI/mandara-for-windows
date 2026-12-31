@@ -55,10 +55,16 @@ mod tests {
         Access::from_grant(&["wallpaper.live".into(), "files.folders".into()], Some(&Grant { generation: 0, capabilities: capabilities.iter().map(|c| (*c).into()).collect(), folders: folders.iter().map(PathBuf::from).collect() }))
     }
 
+    /// An approved folder in the platform's own shape of an absolute path: a root alone on Unix, a drive and a root on Windows.
+    fn approved_folder() -> PathBuf { std::env::temp_dir().join("approved") }
+
     #[test]
     fn studio_requests_need_current_grants_and_absolute_project_paths() {
-        let request = Request { generation: 0, plugin: "workshop".into(), action: Action::Render { root: "/approved".into(), project: "/approved/123".into(), output: Some("DP-1".into()) } };
-        let granted = access(&["wallpaper.live", "files.folders"], &["/approved"]);
+        let approved = approved_folder();
+        let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+        let (approved, other) = (text(&approved), text(&approved.with_file_name("other")));
+        let request = Request { generation: 0, plugin: "workshop".into(), action: Action::Render { root: approved_folder(), project: approved_folder().join("123"), output: Some("DP-1".into()) } };
+        let granted = access(&["wallpaper.live", "files.folders"], &[approved.as_str()]);
         assert!(request.authorize(&granted, true).is_ok());
         let mut restored = granted.clone();
         restored.generation = 2;
@@ -67,10 +73,10 @@ mod tests {
         restored.generation = Grant::EXHAUSTED_GENERATION;
         assert!(Request { generation: restored.generation, ..request.clone() }.authorize(&restored, true).is_err());
         assert!(request.authorize(&granted, false).is_err());
-        assert!(request.authorize(&access(&["files.folders"], &["/approved"]), true).is_err());
-        assert!(request.authorize(&access(&["wallpaper.live"], &["/approved"]), true).is_err());
-        assert!(request.authorize(&access(&["wallpaper.live", "files.folders"], &["/other"]), true).is_err());
-        let outside = Request { action: Action::Render { root: "/approved".into(), project: "relative/project".into(), output: None }, ..request };
+        assert!(request.authorize(&access(&["files.folders"], &[approved.as_str()]), true).is_err());
+        assert!(request.authorize(&access(&["wallpaper.live"], &[approved.as_str()]), true).is_err());
+        assert!(request.authorize(&access(&["wallpaper.live", "files.folders"], &[other.as_str()]), true).is_err());
+        let outside = Request { action: Action::Render { root: approved_folder(), project: "relative/project".into(), output: None }, ..request };
         assert!(outside.authorize(&granted, true).is_err());
     }
 

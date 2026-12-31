@@ -197,6 +197,9 @@ fn marketplace_search_install_load_uninstall() {
         std::env::set_var("XDG_CACHE_HOME", root.join("cache"));
         std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
         std::env::set_var("XDG_DATA_DIRS", root.join("system"));
+        // Windows finds the data and cache folders under %LOCALAPPDATA% instead.
+        #[cfg(target_os = "windows")]
+        std::env::set_var("LOCALAPPDATA", root.join("local"));
         std::env::set_var("LC_ALL", "C");
         std::env::set_var(marketplace::API_ENV, &base);
     }
