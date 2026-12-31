@@ -11,25 +11,19 @@
 
 use mandara_platform::Result;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowPos, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+};
 
 use crate::ffi::{get_window_long, set_window_long};
 
-/// Turns click-through on or off for a whole window.
+/// Turns click-through on or off for a whole window. Takes effect at once;
+/// the window keeps its position, size, place in the z-order and focus.
 pub fn set(hwnd: HWND, through: bool) -> Result<()> {
-    // SAFETY: the window handle belongs to the caller's process.
-    unsafe {
-        let style = get_window_long(hwnd, GWL_EXSTYLE) as u32;
-        let changed = if through {
-            style | WS_EX_TRANSPARENT.0
-        } else {
-            style & !WS_EX_TRANSPARENT.0
-        };
-        if changed != style {
-            set_window_long(hwnd, GWL_EXSTYLE, changed as isize);
-        }
-    }
-    Ok(())
+    let bit = WS_EX_TRANSPARENT.0;
+    let wanted = |style: u32| if through { style | bit } else { style & !bit };
+    restyle(hwnd, wanted)
 }
 
 /// Whether the window currently passes clicks through.
@@ -42,14 +36,41 @@ pub fn is_set(hwnd: HWND) -> bool {
 /// it from the Alt-Tab list and the taskbar — the two extended styles
 /// every Mandara surface carries on Windows.
 pub fn make_shell_window(hwnd: HWND) -> Result<()> {
+    let bits = WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0;
+    restyle(hwnd, |style| style | bits)
+}
+
+/// Sets the extended style to what `change` makes of the current one, and
+/// has the window take notice when that differs. Windows caches a window's
+/// styles: a change made with `SetWindowLongPtr` is only guaranteed to
+/// apply after a position call that changes nothing but passes
+/// `SWP_FRAMECHANGED` — and a call per change, never per frame, keeps a
+/// still surface free of work.
+fn restyle(hwnd: HWND, change: impl FnOnce(u32) -> u32) -> Result<()> {
     // SAFETY: the window handle belongs to the caller's process.
-    unsafe {
+    let (style, changed) = unsafe {
         let style = get_window_long(hwnd, GWL_EXSTYLE) as u32;
-        let wanted =
-            style | WS_EX_LAYERED.0 | windows::Win32::UI::WindowsAndMessaging::WS_EX_TOOLWINDOW.0;
-        if wanted != style {
-            set_window_long(hwnd, GWL_EXSTYLE, wanted as isize);
+        let changed = change(style);
+        if changed != style {
+            set_window_long(hwnd, GWL_EXSTYLE, changed as isize);
         }
+        (style, changed)
+    };
+    if changed == style {
+        return Ok(());
     }
-    Ok(())
+    // SAFETY: the handle is a window of this process; no move, no size, no
+    // z-order change, no activation — only the style cache is refreshed.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
+    }
+    .map_err(crate::ffi::err)
 }

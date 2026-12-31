@@ -11,10 +11,14 @@ use std::time::{Duration, Instant};
 use mandara_platform::Result;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
-    PostQuitMessage, RegisterClassW, SW_SHOW, SetTimer, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    PostQuitMessage, RegisterClassW, SW_SHOW, SW_SHOWNOACTIVATE, SetProcessDPIAware, SetTimer,
+    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -22,6 +26,27 @@ use windows::core::{PCWSTR, w};
 const CLASS_NAME: PCWSTR = w!("Mandara::Probe");
 /// The frame timer's id.
 const PROBE_TIMER: usize = 1;
+
+/// Makes the process see the desktop in its own pixels, to call before it
+/// opens a window. Without it a scaled monitor hands the process a
+/// shrunken, virtual desktop and stretches its windows back up — sizes and
+/// frame times measured on that are not the monitor's. Per-monitor
+/// awareness, version 2, where the system has it (Windows 10 1703 on); the
+/// system-aware fallback before that. Reports what became of it: a process
+/// whose manifest already declared awareness keeps that.
+pub fn see_physical_pixels() -> Result<&'static str> {
+    // SAFETY: sets the process's DPI awareness; refused when the process
+    // already has one, or where the system lacks the API.
+    if unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }.is_ok()
+    {
+        return Ok("per-monitor, version 2");
+    }
+    // SAFETY: as above; the older, coarser call.
+    if unsafe { SetProcessDPIAware() }.as_bool() {
+        return Ok("system-wide");
+    }
+    Ok("unchanged (a manifest already declared it, or the system refused)")
+}
 
 /// A plain window whose frames arrive on a timer. Not shell-grade: the
 /// window layer (P1.3) builds the real surfaces in `vendor/gpui_windows`;
@@ -33,19 +58,39 @@ pub struct ProbeWindow {
 impl ProbeWindow {
     /// Opens the window with its frame timer ticking every `frame_ms`.
     pub fn open(title: &str, width: i32, height: i32, frame_ms: u32) -> Result<Self> {
-        Self::open_styled(title, WS_OVERLAPPEDWINDOW, 60, 60, width, height, frame_ms)
+        Self::open_styled(
+            title,
+            WS_OVERLAPPEDWINDOW,
+            60,
+            60,
+            width,
+            height,
+            frame_ms,
+            true,
+        )
     }
 
     /// Opens a borderless popup of exactly this size at the monitor's
     /// origin, without a frame or a taskbar button: the shape of a layer
     /// surface, which the desktop-layer probe mounts behind the desktop
-    /// icons. Its frame timer ticks every `frame_ms`.
+    /// icons. It stays hidden until [`Self::show`], so the probe can style
+    /// it (layered, a tool window) before anything of it reaches the
+    /// screen. Its frame timer ticks every `frame_ms`.
     pub fn open_popup(title: &str, width: i32, height: i32, frame_ms: u32) -> Result<Self> {
-        Self::open_styled(title, WS_POPUP | WS_VISIBLE, 0, 0, width, height, frame_ms)
+        Self::open_styled(title, WS_POPUP, 0, 0, width, height, frame_ms, false)
+    }
+
+    /// Shows the window without activating it (it takes no focus from the
+    /// console the probe runs in).
+    pub fn show(&self) {
+        // SAFETY: the handle is this process's own window.
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
     }
 
     /// The shared creation: registers the class, creates a window with
-    /// `style` at (`x`, `y`), arms the frame timer and shows it.
+    /// `style` at (`x`, `y`) and arms the frame timer; shows it when asked.
     fn open_styled(
         title: &str,
         style: WINDOW_STYLE,
@@ -54,6 +99,7 @@ impl ProbeWindow {
         width: i32,
         height: i32,
         frame_ms: u32,
+        show: bool,
     ) -> Result<Self> {
         let class = WNDCLASSW {
             lpfnWndProc: Some(probe_wnd_proc),
@@ -90,8 +136,10 @@ impl ProbeWindow {
         // this thread. VERIFY(windows 0.62): SetTimer takes the id and
         // returns it.
         unsafe { SetTimer(Some(hwnd), PROBE_TIMER, frame_ms, None) };
-        // SAFETY: the window is shown.
-        let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+        if show {
+            // SAFETY: the window is shown.
+            let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+        }
         Ok(Self { hwnd })
     }
 

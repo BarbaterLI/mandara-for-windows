@@ -29,10 +29,12 @@
 //! plan gates that on the stage 0 hardware probes S2 / S3).
 //!
 //! The whole crate is `cfg(windows)`: on Linux it compiles to nothing, so
-//! `cargo check --workspace` on Linux carries it for free. Its code has
-//! not been compiled (no toolchain, no Windows in the environment that
-//! wrote it); call sites marked `VERIFY(windows 0.62)` state the exact
-//! binding shapes to confirm at the first Windows compile.
+//! `cargo check --workspace` on Linux carries it for free. CI compiles it
+//! warning-free on a Windows runner and runs the unit tests of what is
+//! pure ([`probe_picture`]); what the Win32 calls do to a real desktop is
+//! what the stage 0 probes (`examples/`) establish on real hardware. Call
+//! sites marked `VERIFY(windows 0.62)` note binding shapes first written
+//! against the bindings' source rather than a compile.
 #![cfg(windows)]
 
 pub mod appbar;
@@ -54,6 +56,7 @@ pub mod layered_window;
 pub mod media;
 pub mod paths;
 pub mod power;
+pub mod probe_picture;
 pub mod probe_window;
 pub mod restart;
 pub mod single_instance;

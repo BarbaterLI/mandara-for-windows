@@ -70,13 +70,49 @@ pub struct SoftwareLayeredCanvas {
 
 impl SoftwareLayeredCanvas {
     /// Creates the canvas behind an already-layered window of `width` ×
-    /// `height` pixels.
+    /// `height` pixels. A failed creation leaves no device context or
+    /// bitmap behind.
     pub fn new(hwnd: HWND, width: i32, height: i32) -> Result<Self> {
-        // SAFETY: a borrowed screen DC, returned below.
+        if width <= 0 || height <= 0 {
+            return Err(PlatformError::Unsupported(format!(
+                "a layered window's canvas needs a size, not {width}x{height}"
+            )));
+        }
+        // SAFETY: a borrowed screen DC, returned before this returns. None
+        // (no screen to lend one) is fine: a DIB section does not use it.
         let screen = unsafe { GetDC(None) };
+        let borrowed = (!screen.is_invalid()).then_some(screen);
         // SAFETY: any DC can host a DIB section; the binding returns the
-        // handle plainly.
-        let dc = unsafe { CreateCompatibleDC(Some(screen)) };
+        // handle plainly, null when it failed.
+        let dc = unsafe { CreateCompatibleDC(borrowed) };
+        let made = Self::with_dc(hwnd, width, height, dc, borrowed);
+        // SAFETY: the screen DC was borrowed and is returned here.
+        if let Some(screen) = borrowed {
+            unsafe {
+                let _ = ReleaseDC(None, screen);
+            }
+        }
+        match made {
+            Ok(canvas) => Ok(canvas),
+            Err(err) => {
+                // SAFETY: the DC is ours and nothing is selected into it that
+                // has to be restored.
+                unsafe {
+                    let _ = DeleteDC(dc);
+                }
+                Err(err)
+            }
+        }
+    }
+
+    /// The part of [`Self::new`] that needs the memory `dc`: the DIB section
+    /// behind the pixels, selected into it.
+    fn with_dc(hwnd: HWND, width: i32, height: i32, dc: HDC, screen: Option<HDC>) -> Result<Self> {
+        if dc.is_invalid() {
+            return Err(PlatformError::Io(std::io::Error::other(
+                "could not create the layered window's memory device context",
+            )));
+        }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -93,14 +129,11 @@ impl SoftwareLayeredCanvas {
         };
         let mut bits: *mut core::ffi::c_void = core::ptr::null_mut();
         // SAFETY: the info struct is initialized; the bits pointer is ours.
-        let bitmap =
-            unsafe { CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) }
-                .map_err(ffi::err)?;
+        let bitmap = unsafe { CreateDIBSection(screen, &info, DIB_RGB_COLORS, &mut bits, None, 0) }
+            .map_err(ffi::err)?;
         // SAFETY: the DC and bitmap are owned by us; the binding returns
         // the replaced object plainly, and it is restored on drop.
         let previous = unsafe { SelectObject(dc, bitmap.into()) };
-        // SAFETY: the screen DC was borrowed and is returned here.
-        unsafe { ReleaseDC(None, screen) };
         Ok(Self {
             hwnd,
             dc,
