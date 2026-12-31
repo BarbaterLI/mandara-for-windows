@@ -22,18 +22,24 @@ mandara-i18n.workspace = true
 async-io.workspace = true
 # One shared executor for every service actor (see runtime.rs).
 async-executor = "1.14.1"
-async-lock = "3.5"
 blocking = "1"
 futures.workspace = true
 async-channel.workspace = true
 ureq.workspace = true
-# The plugin marketplace unpacks releases and stages installs in a private
-# folder, and the thumbnail cache publishes into one: pure-Rust archive
-# codecs and temporary files, on every platform the plugin runtime builds
-# for.
+# The plugin marketplace and the plugin network policy build on every
+# platform the plugin runtime does. They unpack releases (pure-Rust tar
+# and gzip), read and write manifests and policy files (toml), resolve
+# links (url), check release digests (mandara-delta's SHA-256), encode
+# data URLs (base64) and keep a bounded thumbnail cache under the user's
+# cache folder (dirs), staging writes in temporary files.
 flate2.workspace = true
 tar.workspace = true
 tempfile.workspace = true
+toml = { workspace = true, features = ["display"] }
+url = "2.5"
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
+dirs.workspace = true
+mandara-delta.workspace = true
 tract-onnx.workspace = true
 image.workspace = true
 anyhow.workspace = true
@@ -57,17 +63,17 @@ mandara-theme.workspace = true
 zbus.workspace = true
 oo7.workspace = true
 async-signal.workspace = true
+# The actors' locks (runtime.rs, credentials, theme jobs).
+async-lock = "3.5"
 # RSS, Atom and JSON Feed share one parser and link-resolution model.
 feed-rs = "3"
 # Feeds: relative links in articles and discovery pages, and feeds whose
 # bytes contradict their declared encoding. Both already in the tree
 # (feed-rs uses url, its quick-xml uses encoding_rs).
-url = "2.5"
 encoding_rs = "0.8"
 pure-onnx-ocr.workspace = true
 chrono.workspace = true
 cssparser.workspace = true
-dirs.workspace = true
 wayland-client.workspace = true
 # `staging`: ext-idle-notify-v1 (idle.rs).
 wayland-protocols = { workspace = true, features = ["staging"] }
@@ -97,7 +103,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 httparse = "1"
 rustfft.workspace = true
-toml = { workspace = true, features = ["display"] }
 toml_edit.workspace = true
 rustix = { workspace = true, features = ["event", "time"] }
 # launcher files from skwird (file_engine): its client, serde and serde_json
@@ -121,7 +126,6 @@ hound = "3.5"
 # Self-update (self_update.rs): the delta format's apply side (pure-Rust
 # bipatch + ruzstd), semver ordering (already in the lock tree), and the
 # running build's version.
-mandara-delta.workspace = true
 # skwir's patch sets (self_update/skwir/tree.rs) stream bipatch over files
 # instead of mandara-delta's in-memory apply; the same bipatch 1.0.
 bipatch = "1"
@@ -139,7 +143,6 @@ num-bigint-dig = { version = "0.9", features = ["zeroize"] }
 hkdf = "0.12"
 aes = "0.8"
 cbc = { version = "0.1", features = ["zeroize"] }
-base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 zeroize = "1"
 getrandom = "0.4"
 # Share to phone (share.rs): the QR code of the share link.

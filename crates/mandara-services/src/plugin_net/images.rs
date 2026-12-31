@@ -77,12 +77,13 @@ fn store_in(root: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
 
 /// The cache folder, private to the user where the system has the notion.
 fn create_cache_dir(root: &Path) -> std::io::Result<()> {
-    let builder = std::fs::DirBuilder::new().recursive(true);
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
     #[cfg(unix)]
-    let builder = {
+    {
         use std::os::unix::fs::DirBuilderExt as _;
-        builder.mode(0o700)
-    };
+        builder.mode(0o700);
+    }
     builder.create(root)
 }
 
@@ -95,10 +96,10 @@ fn open_cache_file(path: &Path, create: bool) -> std::io::Result<std::fs::File> 
     let mut options = std::fs::OpenOptions::new();
     options.read(create).write(true).create(create).truncate(false);
     #[cfg(unix)]
-    let options = {
+    {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-    };
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
     options.open(path)
 }
 
