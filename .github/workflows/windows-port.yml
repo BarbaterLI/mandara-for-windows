@@ -210,7 +210,7 @@ jobs:
           fi
 
   windows:
-    name: "clippy: mandara-platform-windows (windows-latest)"
+    name: "clippy and tests: mandara-platform-windows (windows-latest)"
     needs: sync
     runs-on: windows-latest
     timeout-minutes: 45
@@ -230,6 +230,15 @@ jobs:
         run: |
           cargo clippy -p mandara-platform-windows --locked --all-targets --message-format=short *>&1 | Tee-Object -FilePath clippy.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: test -p mandara-platform-windows (the probes' arithmetic)
+        shell: pwsh
+        run: |
+          # The stage 0 probes' pictures and geometry are pure functions with
+          # unit tests: a wrong row offset or clip is caught here, on this
+          # runner, instead of with a run on someone's desktop (the S2
+          # probe's first run on real hardware was lost to one).
+          cargo test -p mandara-platform-windows --locked *>&1 | Tee-Object -FilePath test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Report
         if: always()
         shell: bash
@@ -242,9 +251,9 @@ jobs:
           SHORT=$(git rev-parse --short HEAD)
           STATUS="${{ job.status }}"
           if [ "$STATUS" = "failure" ]; then
-            TITLE="windows-port: windows clippy FAILED @ $SHORT"
+            TITLE="windows-port: windows clippy and tests FAILED @ $SHORT"
           elif [ "$STATUS" = "success" ]; then
-            TITLE="windows-port: windows clippy passed @ $SHORT"
+            TITLE="windows-port: windows clippy and tests passed @ $SHORT"
           else
             echo "job status: $STATUS (nothing to report)"
             exit 0
@@ -256,6 +265,11 @@ jobs:
             grep -E ': (error|warning)(\[E[0-9]+\])?: ' clippy.log | sort -u | cut -c1-240 | head -n 150
             echo
             tail -n 40 clippy.log | cut -c1-200
+            if [ -f test.log ]; then
+              echo
+              echo '--- tests (mandara-platform-windows) ---'
+              grep -E '^test .* FAILED|panicked at|^test result|^error' test.log | sort -u | cut -c1-240 | head -n 60
+            fi
             echo '```'
           } > body.md
           if [ "$STATUS" = "failure" ]; then
